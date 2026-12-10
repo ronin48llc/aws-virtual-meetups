@@ -534,7 +534,7 @@ describe('WebSocket Signaling Handler — Mute and Participation Controls', () =
     it('rejects question when sender has questionsRestricted flag', async () => {
       // Mock GetCommand for connection record — questionsRestricted: true
       mockSend.mockResolvedValueOnce({
-        Item: { connectionId: 'conn-sender', questionsRestricted: true },
+        Item: { connectionId: 'conn-sender', eventId: 'evt_abc123', userId: 'user_xyz', displayName: 'Jane', role: 'attendee', questionsRestricted: true },
       });
 
       const event = buildEvent({
@@ -561,7 +561,7 @@ describe('WebSocket Signaling Handler — Mute and Participation Controls', () =
     it('allows question when sender does not have questionsRestricted flag', async () => {
       // Mock GetCommand for connection record — no questionsRestricted
       mockSend.mockResolvedValueOnce({
-        Item: { connectionId: 'conn-sender' },
+        Item: { connectionId: 'conn-sender', eventId: 'evt_abc123', userId: 'user_xyz', displayName: 'Jane', role: 'attendee' },
       });
       // Mock PutCommand for question storage
       mockSend.mockResolvedValueOnce({});

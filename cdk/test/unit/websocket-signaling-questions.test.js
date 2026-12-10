@@ -77,6 +77,17 @@ function presenterAuth() {
   mockSend.mockResolvedValueOnce({ Item: { connectionId: 'conn-123', role: 'presenter', eventId: 'evt_abc123' } });
 }
 
+// submitQuestion takes the sender's identity from their connection record
+// (never the body), so its first DDB call is that GetCommand.
+function senderConn(overrides = {}) {
+  mockSend.mockResolvedValueOnce({
+    Item: {
+      connectionId: 'conn-123', eventId: 'evt_abc123', userId: 'user_xyz', displayName: 'Jane', role: 'attendee',
+      ...overrides,
+    },
+  });
+}
+
 describe('WebSocket Signaling Handler — Question Queue', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -97,7 +108,7 @@ describe('WebSocket Signaling Handler — Question Queue', () => {
     });
 
     it('accepts displayName exactly at 100 chars', async () => {
-      mockSend.mockResolvedValueOnce({ Item: { connectionId: 'conn-123' } });
+      senderConn();
       mockSend.mockResolvedValueOnce({});
       const event = buildEvent({
         action: 'submitQuestion',
@@ -109,7 +120,7 @@ describe('WebSocket Signaling Handler — Question Queue', () => {
     });
 
     it('skips the check when displayName is absent', async () => {
-      mockSend.mockResolvedValueOnce({ Item: { connectionId: 'conn-123' } });
+      senderConn();
       mockSend.mockResolvedValueOnce({});
       const event = buildEvent({
         action: 'submitQuestion',
@@ -123,10 +134,7 @@ describe('WebSocket Signaling Handler — Question Queue', () => {
 
   describe('submitQuestion', () => {
     it('stores question item in DynamoDB and broadcasts QUESTION_SUBMITTED', async () => {
-      // Mock GetCommand for connection record — no restrictions
-      mockSend.mockResolvedValueOnce({
-        Item: { connectionId: 'conn-123' },
-      });
+      senderConn(); // connection record — no restrictions
       mockSend.mockResolvedValueOnce({}); // PutCommand
 
       const event = buildEvent({
@@ -177,17 +185,13 @@ describe('WebSocket Signaling Handler — Question Queue', () => {
       });
     });
 
-    it('accepts userId and text from top-level body fields', async () => {
-      // Mock GetCommand for connection record — no restrictions
-      mockSend.mockResolvedValueOnce({
-        Item: { connectionId: 'conn-123' },
-      });
+    it('accepts text from the top-level body field', async () => {
+      senderConn(); // connection record — no restrictions
       mockSend.mockResolvedValueOnce({});
 
       const event = buildEvent({
         action: 'submitQuestion',
         eventId: 'evt_abc123',
-        userId: 'user_top',
         text: 'How does Lambda scale?',
       });
 
@@ -196,20 +200,71 @@ describe('WebSocket Signaling Handler — Question Queue', () => {
 
       const { PutCommand } = require('@aws-sdk/lib-dynamodb');
       const putCall = PutCommand.mock.calls[0][0];
-      expect(putCall.Item.userId).toBe('user_top');
+      expect(putCall.Item.userId).toBe('user_xyz');
       expect(putCall.Item.text).toBe('How does Lambda scale?');
     });
 
-    it('returns 400 when userId is missing', async () => {
+    it('takes userId and displayName from the connection record, ignoring the body', async () => {
+      senderConn();
+      mockSend.mockResolvedValueOnce({});
+
+      // Old web clients sent the attendee's email as displayName; an
+      // attacker could send someone else's userId.
       const event = buildEvent({
         action: 'submitQuestion',
         eventId: 'evt_abc123',
-        data: { text: 'Some question' },
+        data: { userId: 'someone_else', displayName: 'jane@example.com', text: 'Q?' },
       });
 
       const result = await handler(event);
-      expect(result.statusCode).toBe(400);
-      expect(result.body).toBe('Missing userId');
+      expect(result.statusCode).toBe(200);
+
+      const { PutCommand } = require('@aws-sdk/lib-dynamodb');
+      const putCall = PutCommand.mock.calls[0][0];
+      expect(putCall.Item.userId).toBe('user_xyz');
+      expect(putCall.Item.displayName).toBe('Jane');
+
+      const broadcastData = mockBroadcast.mock.calls[0][1].data;
+      expect(broadcastData).toEqual(expect.objectContaining({ userId: 'user_xyz', displayName: 'Jane' }));
+      expect(JSON.stringify(mockBroadcast.mock.calls)).not.toContain('jane@example.com');
+      expect(JSON.stringify(mockBroadcast.mock.calls)).not.toContain('someone_else');
+    });
+
+    it('falls back to userId, never email, when the connection has no displayName', async () => {
+      senderConn({ displayName: '', email: 'jane@example.com' });
+      mockSend.mockResolvedValueOnce({});
+
+      const result = await handler(buildEvent({ action: 'submitQuestion', eventId: 'evt_abc123', data: { text: 'Q?' } }));
+      expect(result.statusCode).toBe(200);
+      expect(mockBroadcast.mock.calls[0][1].data.displayName).toBe('user_xyz');
+      expect(JSON.stringify(mockBroadcast.mock.calls)).not.toContain('jane@example.com');
+    });
+
+    it('returns 403 when the connection record is missing', async () => {
+      mockSend.mockResolvedValueOnce({}); // GetCommand: no Item
+
+      const result = await handler(buildEvent({ action: 'submitQuestion', eventId: 'evt_abc123', data: { text: 'Q?' } }));
+      expect(result.statusCode).toBe(403);
+      expect(result.body).toBe('Connection not found');
+      expect(mockBroadcast).not.toHaveBeenCalled();
+    });
+
+    it('returns 403 for an anonymous viewer', async () => {
+      senderConn({ userId: 'anon-abcd1234', displayName: 'Anon-abcd12', role: 'anonymous', anonymous: true });
+
+      const result = await handler(buildEvent({ action: 'submitQuestion', eventId: 'evt_abc123', data: { text: 'Q?' } }));
+      expect(result.statusCode).toBe(403);
+      expect(result.body).toBe('Anonymous viewers cannot perform this action');
+      expect(mockBroadcast).not.toHaveBeenCalled();
+    });
+
+    it('returns 403 when the connection belongs to a different event (issue #75 pattern)', async () => {
+      senderConn({ eventId: 'evt_other' });
+
+      const result = await handler(buildEvent({ action: 'submitQuestion', eventId: 'evt_abc123', data: { text: 'Q?' } }));
+      expect(result.statusCode).toBe(403);
+      expect(result.body).toBe('Connection is for a different event');
+      expect(mockBroadcast).not.toHaveBeenCalled();
     });
 
     it('returns 400 when question text is missing', async () => {
@@ -250,10 +305,7 @@ describe('WebSocket Signaling Handler — Question Queue', () => {
     });
 
     it('generates a unique questionId using crypto.randomUUID', async () => {
-      // Mock GetCommand for connection record — no restrictions
-      mockSend.mockResolvedValueOnce({
-        Item: { connectionId: 'conn-123' },
-      });
+      senderConn(); // connection record — no restrictions
       mockSend.mockResolvedValueOnce({});
 
       const event = buildEvent({
@@ -270,10 +322,7 @@ describe('WebSocket Signaling Handler — Question Queue', () => {
     });
 
     it('returns 500 when DynamoDB put fails', async () => {
-      // Mock GetCommand for connection record — no restrictions
-      mockSend.mockResolvedValueOnce({
-        Item: { connectionId: 'conn-123' },
-      });
+      senderConn(); // connection record — no restrictions
       mockSend.mockRejectedValueOnce(new Error('DynamoDB failure'));
 
       const event = buildEvent({

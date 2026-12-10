@@ -53,6 +53,9 @@ function buildEvent({ action = 'raiseHand', eventId = 'evt_abc123', connectionId
   };
 }
 
+// raiseHand resolves its sender from the connection record.
+const SENDER = { connectionId: 'conn-123', eventId: 'evt_abc123', userId: 'user-456', displayName: 'Test User', role: 'attendee' };
+
 describe('signaling.js — per-message tokenExp check (issue #4)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -70,19 +73,21 @@ describe('signaling.js — per-message tokenExp check (issue #4)', () => {
 
   it('continues to action dispatch when checkConnectionAuth allows', async () => {
     mockCheckConnectionAuth.mockResolvedValueOnce({ allowed: true, connection: { connectionId: 'conn-123' } });
+    mockSend.mockResolvedValueOnce({ Item: SENDER }); // GetCommand: raiseHand's sender lookup
     mockSend.mockResolvedValueOnce({}); // PutCommand for raiseHand
     mockSend.mockResolvedValue({ Items: [] }); // QueryCommand for broadcast lookup
 
-    const result = await handler(buildEvent({ data: { userId: 'user-456', displayName: 'Test User' } }));
+    const result = await handler(buildEvent());
     expect(result.statusCode).toBe(200);
   });
 
   it('continues when checkConnectionAuth allows with a null connection (DDB blip path)', async () => {
     mockCheckConnectionAuth.mockResolvedValueOnce({ allowed: true, connection: null });
+    mockSend.mockResolvedValueOnce({ Item: SENDER });
     mockSend.mockResolvedValueOnce({});
     mockSend.mockResolvedValue({ Items: [] });
 
-    const result = await handler(buildEvent({ data: { userId: 'user-456', displayName: 'Test User' } }));
+    const result = await handler(buildEvent());
     expect(result.statusCode).toBe(200);
   });
 });
