@@ -104,6 +104,48 @@ async function paginatedQuery(params) {
 }
 
 /**
+ * Resolve the sender of a participant self-action (raiseHand, lowerHand,
+ * submitQuestion, typing) from their connection record.
+ *
+ * Identity comes only from the record connect.js wrote: userId from the
+ * verified Cognito token and a displayName that is never the full email.
+ * Any userId / displayName in the message body is ignored. Trusting the
+ * body let an attendee act as someone else, and the web client used to put
+ * the attendee's email in displayName, which was then broadcast to every
+ * connection on the event. Same fix chat got in #79.
+ *
+ * @param {string} eventId - The event the message targets.
+ * @param {string} connectionId - The sender's WebSocket connection ID.
+ * @returns {Promise<{userId: string, displayName: string, connection: Object}|{error: Object}>}
+ *   The sender, or `error` holding the response to return.
+ */
+async function resolveParticipant(eventId, connectionId) {
+  const result = await docClient.send(new GetCommand({
+    TableName: CONNECTIONS_TABLE_NAME,
+    Key: { connectionId },
+  }));
+  const connection = result && result.Item;
+  if (!connection) {
+    return { error: { statusCode: 403, body: 'Connection not found' } };
+  }
+  // Issue #75 pattern: the body's eventId must match the connection's.
+  if (connection.eventId !== eventId) {
+    return { error: { statusCode: 403, body: 'Connection is for a different event' } };
+  }
+  // Anonymous viewers have no hand-raise / question controls by design
+  // (anonymous-viewer.js hides them and prompts to register).
+  if (connection.anonymous || connection.role === 'anonymous') {
+    return { error: { statusCode: 403, body: 'Anonymous viewers cannot perform this action' } };
+  }
+  return {
+    userId: connection.userId,
+    // Never fall back to email: this name is broadcast to every participant.
+    displayName: connection.displayName || connection.userId || 'Unknown',
+    connection,
+  };
+}
+
+/**
  * Main handler — routes WebSocket messages by action.
  *
  * @param {Object} event - API Gateway WebSocket event.
@@ -287,12 +329,11 @@ async function handler(event) {
  * @returns {Object} Response with statusCode 200.
  */
 async function handleRaiseHand(eventId, body, connectionId) {
-  const userId = body.data?.userId || body.userId;
-  const displayName = body.data?.displayName || body.displayName || '';
-
-  if (!userId) {
-    return { statusCode: 400, body: 'Missing userId' };
+  const sender = await resolveParticipant(eventId, connectionId);
+  if (sender.error) {
+    return sender.error;
   }
+  const { userId, displayName } = sender;
 
   const timestamp = new Date().toISOString();
   const pk = buildEventPK(eventId);
@@ -327,39 +368,58 @@ async function handleRaiseHand(eventId, body, connectionId) {
 
 /**
  * Handle lowerHand action.
- * Deletes the specific hand item from DynamoDB and broadcasts HAND_LOWERED.
+ * Deletes every raised hand the sender has on the event and broadcasts
+ * HAND_LOWERED once.
+ *
+ * The sender can lower only their own hand: userId comes from the
+ * connection record. The client doesn't know its hand's timestamp (it
+ * never sent one, so every attendee "Lower Hand" click used to fail with
+ * a 400), so the hand is found by userId instead. Deleting all of the
+ * sender's hands also cleans up duplicates left by a re-raise after a
+ * reconnect.
  *
  * @param {string} eventId - The event identifier.
- * @param {Object} body - The parsed message body.
+ * @param {Object} body - The parsed message body (unused; identity is server-side).
  * @param {string} connectionId - The WebSocket connection ID.
  * @returns {Object} Response with statusCode 200.
  */
 async function handleLowerHand(eventId, body, connectionId) {
-  const userId = body.data?.userId || body.userId;
-  const timestamp = body.data?.timestamp || body.timestamp;
+  const sender = await resolveParticipant(eventId, connectionId);
+  if (sender.error) {
+    return sender.error;
+  }
+  const { userId } = sender;
 
-  if (!userId || !timestamp) {
-    return { statusCode: 400, body: 'Missing userId or timestamp' };
+  const hands = await paginatedQuery({
+    TableName: TABLE_NAME,
+    KeyConditionExpression: 'PK = :pk AND begins_with(SK, :skPrefix)',
+    FilterExpression: 'userId = :userId',
+    ExpressionAttributeValues: {
+      ':pk': buildEventPK(eventId),
+      ':skPrefix': KEY_PREFIX.HAND,
+      ':userId': userId,
+    },
+  });
+
+  if (hands.length === 0) {
+    // Already lowered or dismissed by the presenter: nothing to broadcast.
+    return { statusCode: 200, body: 'No raised hand' };
   }
 
-  const pk = buildEventPK(eventId);
-  const sk = buildHandSK(timestamp, userId);
-
-  await docClient.send(new DeleteCommand({
-    TableName: TABLE_NAME,
-    Key: { PK: pk, SK: sk },
-  }));
+  for (const hand of hands) {
+    await docClient.send(new DeleteCommand({
+      TableName: TABLE_NAME,
+      Key: { PK: hand.PK, SK: hand.SK },
+    }));
+  }
 
   await broadcast(eventId, {
     type: 'HAND_LOWERED',
     eventId,
-    data: {
-      userId,
-      timestamp,
-    },
+    data: { userId },
   });
 
-  console.info('Hand lowered', { eventId, userId, timestamp });
+  console.info('Hand lowered', { eventId, userId, count: hands.length });
   return { statusCode: 200, body: 'Hand lowered' };
 }
 
@@ -438,13 +498,7 @@ async function handleLowerAllHands(eventId, body, connectionId) {
  * @returns {Object} Response with statusCode 200.
  */
 async function handleSubmitQuestion(eventId, body, connectionId) {
-  const userId = body.data?.userId || body.userId;
-  const displayName = body.data?.displayName || body.displayName || '';
   const text = body.data?.text || body.text;
-
-  if (!userId) {
-    return { statusCode: 400, body: 'Missing userId' };
-  }
 
   if (!text) {
     return { statusCode: 400, body: 'Missing question text' };
@@ -457,13 +511,14 @@ async function handleSubmitQuestion(eventId, body, connectionId) {
     return { statusCode: 400, body: `question text must be 1-${MAX_QUESTION_TEXT_LENGTH} characters` };
   }
 
-  // Check if the sender's question submission is restricted
-  const senderConn = await docClient.send(new GetCommand({
-    TableName: CONNECTIONS_TABLE_NAME,
-    Key: { connectionId },
-  }));
+  const sender = await resolveParticipant(eventId, connectionId);
+  if (sender.error) {
+    return sender.error;
+  }
+  const { userId, displayName } = sender;
 
-  if (senderConn.Item?.questionsRestricted) {
+  // Check if the sender's question submission is restricted
+  if (sender.connection.questionsRestricted) {
     await sendToConnection(connectionId, {
       type: 'QUESTIONS_RESTRICTED',
       eventId,
@@ -1999,24 +2054,14 @@ async function handleUnpinQuestion(eventId, body, connectionId) {
  * @returns {Object} Response with statusCode 200.
  */
 async function handleTyping(eventId, body, connectionId) {
-  const userId = body.data?.userId || body.userId || '';
-  const displayName = body.data?.displayName || body.displayName || '';
-
-  // Get sender info from connection record if not provided
-  let senderDisplayName = displayName;
-  let senderUserId = userId;
-  if (!senderDisplayName || !senderUserId) {
-    try {
-      const senderConn = await docClient.send(new GetCommand({
-        TableName: CONNECTIONS_TABLE_NAME,
-        Key: { connectionId },
-      }));
-      senderDisplayName = senderDisplayName || senderConn.Item?.displayName || 'Someone';
-      senderUserId = senderUserId || senderConn.Item?.userId || '';
-    } catch (e) {
-      senderDisplayName = senderDisplayName || 'Someone';
-    }
+  // Sender identity from the connection record only; a body-supplied
+  // name could put words in someone else's mouth ("Alice is typing").
+  const sender = await resolveParticipant(eventId, connectionId);
+  if (sender.error) {
+    return sender.error;
   }
+  const senderUserId = sender.userId;
+  const senderDisplayName = sender.displayName;
 
   // Broadcast to all connections except sender
   const connections = await getConnectionsForEvent(eventId);

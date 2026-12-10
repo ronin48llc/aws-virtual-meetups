@@ -1250,7 +1250,10 @@ const LiveSession = (() => {
 
     isHandRaised = !isHandRaised;
     var action = isHandRaised ? 'raiseHand' : 'lowerHand';
-    sendWebSocketMessage(action, { userId: currentUserId, displayName: currentUserEmail });
+    // No identity in the payload: the server takes userId and display name
+    // from the verified connection record, and the name is broadcast to
+    // every participant, so the email must never travel here.
+    sendWebSocketMessage(action, {});
     updateHandRaiseButton();
   }
 
@@ -1290,7 +1293,8 @@ const LiveSession = (() => {
     if (!input || !input.value.trim()) return;
 
     var questionText = input.value.trim();
-    sendWebSocketMessage('submitQuestion', { text: questionText, userId: currentUserId, displayName: currentUserEmail });
+    // Identity comes from the server-side connection record (see toggleHandRaise).
+    sendWebSocketMessage('submitQuestion', { text: questionText });
 
     // Track in mySubmittedQuestions (Fix #1)
     mySubmittedQuestions.push({ text: questionText, status: 'queued', timestamp: new Date().toISOString() });

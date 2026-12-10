@@ -791,7 +791,9 @@ const App = (() => {
           'Content-Type': 'application/json',
           'Authorization': 'Bearer ' + token,
         },
-        body: JSON.stringify({ displayName: user.email, email: user.email }),
+        // Display name, not email: the sign-up's displayName is what the
+        // organizer's attendee list and confirmation email greet them by.
+        body: JSON.stringify({ displayName: user.displayName || (user.email || '').split('@')[0], email: user.email }),
       });
 
       if (res.ok || res.status === 201) {

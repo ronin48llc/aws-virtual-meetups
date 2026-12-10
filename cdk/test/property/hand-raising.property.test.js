@@ -108,6 +108,14 @@ function buildWebSocketEvent({ action, eventId, data, connectionId = 'conn-test-
   };
 }
 
+// raiseHand / lowerHand resolve the sender from their connection record
+// (never the message body): queue that GetCommand result.
+function mockSenderConn(eventId, userId, displayName = 'Test') {
+  mockSend.mockResolvedValueOnce({
+    Item: { connectionId: 'conn-test-123', eventId, userId, displayName, role: 'attendee' },
+  });
+}
+
 // --- Property Tests ---
 
 describe('Hand-Raising Property Tests', () => {
@@ -119,12 +127,13 @@ describe('Hand-Raising Property Tests', () => {
    * Property 1: Hand Lowering Removes Specific Hand
    * Validates: Requirements 5.1
    *
-   * For any event with N raised hands (N > 0), when the presenter lowers a
-   * specific attendee's hand, the raised-hand list should contain exactly N-1
-   * entries and the lowered attendee's hand should not be present.
+   * For any event with N raised hands (N > 0), when an attendee lowers their
+   * own hand, the raised-hand list should contain exactly N-1 entries and
+   * that attendee's hand should not be present. (Presenters remove someone
+   * else's hand with dismissHand.)
    */
   describe('Property 1: Hand Lowering Removes Specific Hand', () => {
-    it('lowering a specific hand removes only that hand from the list', async () => {
+    it('lowering your own hand removes only that hand from the list', async () => {
       await fc.assert(
         fc.asyncProperty(
           arbEventId,
@@ -142,23 +151,26 @@ describe('Hand-Raising Property Tests', () => {
             const targetIndex = Math.floor(Math.random() * N);
             const targetHand = items[targetIndex];
 
-            // Mock the DeleteCommand for lowerHand
-            mockSend.mockResolvedValueOnce({});
+            const { DeleteCommand, QueryCommand } = require('@aws-sdk/lib-dynamodb');
+            DeleteCommand.mockClear();
+            QueryCommand.mockClear();
+            mockBroadcast.mockClear();
 
-            const event = buildWebSocketEvent({
-              action: 'lowerHand',
-              eventId,
-              data: {
-                userId: targetHand.userId,
-                timestamp: targetHand.timestamp,
-              },
-            });
+            // The target attendee lowers their own hand. DynamoDB applies
+            // the userId filter, so the query returns only their hand.
+            mockSenderConn(eventId, targetHand.userId);
+            mockSend.mockResolvedValueOnce({ Items: [targetHand] }); // QueryCommand
+            mockSend.mockResolvedValueOnce({}); // DeleteCommand
+
+            const event = buildWebSocketEvent({ action: 'lowerHand', eventId });
 
             const result = await handler(event);
             expect(result.statusCode).toBe(200);
 
-            // Verify the delete was called with the correct key
-            const { DeleteCommand } = require('@aws-sdk/lib-dynamodb');
+            expect(QueryCommand.mock.calls[0][0].ExpressionAttributeValues[':userId']).toBe(targetHand.userId);
+
+            // Verify exactly the target's hand was deleted
+            expect(DeleteCommand).toHaveBeenCalledTimes(1);
             expect(DeleteCommand).toHaveBeenCalledWith({
               TableName: 'TestTable',
               Key: {
@@ -175,10 +187,7 @@ describe('Hand-Raising Property Tests', () => {
             // Verify broadcast was called with HAND_LOWERED
             expect(mockBroadcast).toHaveBeenCalledWith(eventId, expect.objectContaining({
               type: 'HAND_LOWERED',
-              data: expect.objectContaining({
-                userId: targetHand.userId,
-                timestamp: targetHand.timestamp,
-              }),
+              data: { userId: targetHand.userId },
             }));
           }
         ),
@@ -280,13 +289,10 @@ describe('Hand-Raising Property Tests', () => {
           arbDisplayName,
           async (eventId, userId, displayName) => {
             // Step 1: Raise hand
+            mockSenderConn(eventId, userId, displayName);
             mockSend.mockResolvedValueOnce({}); // PutCommand
 
-            const raiseEvent = buildWebSocketEvent({
-              action: 'raiseHand',
-              eventId,
-              data: { userId, displayName },
-            });
+            const raiseEvent = buildWebSocketEvent({ action: 'raiseHand', eventId });
 
             const raiseResult = await handler(raiseEvent);
             expect(raiseResult.statusCode).toBe(200);
@@ -294,16 +300,16 @@ describe('Hand-Raising Property Tests', () => {
             // Capture the timestamp from the PutCommand call
             const { PutCommand } = require('@aws-sdk/lib-dynamodb');
             const putCall = PutCommand.mock.calls[PutCommand.mock.calls.length - 1][0];
-            const raisedTimestamp = putCall.Item.timestamp;
+            expect(putCall.Item.userId).toBe(userId);
+            expect(putCall.Item.displayName).toBe(displayName);
 
-            // Step 2: Lower hand with the same userId and timestamp
+            // Step 2: Lower hand. The client sends no timestamp; the server
+            // finds the stored hand by the sender's userId.
+            mockSenderConn(eventId, userId, displayName);
+            mockSend.mockResolvedValueOnce({ Items: [putCall.Item] }); // QueryCommand
             mockSend.mockResolvedValueOnce({}); // DeleteCommand
 
-            const lowerEvent = buildWebSocketEvent({
-              action: 'lowerHand',
-              eventId,
-              data: { userId, timestamp: raisedTimestamp },
-            });
+            const lowerEvent = buildWebSocketEvent({ action: 'lowerHand', eventId });
 
             const lowerResult = await handler(lowerEvent);
             expect(lowerResult.statusCode).toBe(200);
@@ -353,18 +359,12 @@ describe('Hand-Raising Property Tests', () => {
 
             if (uniqueHands.length < 2) return; // Need at least 2 hands
 
-            // Simulate raising each hand (each creates a PutCommand)
+            // Simulate raising each hand (sender lookup, then PutCommand)
             for (const hand of uniqueHands) {
+              mockSenderConn(eventId, hand.userId);
               mockSend.mockResolvedValueOnce({}); // PutCommand
-            }
 
-            const putCalls = [];
-            for (const hand of uniqueHands) {
-              const raiseEvent = buildWebSocketEvent({
-                action: 'raiseHand',
-                eventId,
-                data: { userId: hand.userId, displayName: 'Test' },
-              });
+              const raiseEvent = buildWebSocketEvent({ action: 'raiseHand', eventId });
 
               await handler(raiseEvent);
             }
