@@ -174,11 +174,11 @@ test.describe('Event lifecycle — presenter / attendee / anonymous', () => {
     // prove what attendees and the RECORDING receive.
     const mode = await p.evaluate(() => LiveSession.getPublishVideoMode());
     expect(mode).toBe('composite');
+    // It must be the ONLY video there: a leftover camera preview on top of it
+    // once hid the shared screen from the presenter.
     await p.waitForFunction(() => {
-      // Any container video at the composite resolution (the self-view);
-      // the device-picker preview element also lives here at camera size.
       const vids = Array.from(document.querySelectorAll('#stage-video-container video'));
-      return vids.some((v) => v.videoWidth === 1280 && v.videoHeight === 720);
+      return vids.length === 1 && vids[0].videoWidth === 1280 && vids[0].videoHeight === 720;
     }, { timeout: 15000 });
 
     // The self-view is a labeled PROGRAM monitor (what attendees see).
@@ -390,9 +390,9 @@ test.describe('Event lifecycle — presenter / attendee / anonymous', () => {
       await LiveSession.toggleWebcam();
     });
 
-    // The co-presenter captures their own webcam — the local self-view
-    // element only renders when getUserMedia + publish succeed.
-    await a.waitForSelector('#video-local-preview', { timeout: 20000 });
+    // The co-presenter captures their own webcam — their program view only
+    // renders when getUserMedia + publish succeed.
+    await a.waitForSelector('#stage-video-container video[data-program]', { timeout: 20000 });
 
     // The presenter subscribes to the co-presenter's new stream — a real IVS
     // round-trip that only happens when the publish token is accepted.

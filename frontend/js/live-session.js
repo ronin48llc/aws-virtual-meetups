@@ -726,10 +726,7 @@ const LiveSession = (() => {
         // removal must not tear down the video element, which would never
         // be recreated (the matching STREAMS_ADDED carries no video).
         streams.forEach(function(stream) {
-          var el = document.getElementById(
-            stream.mediaStreamTrack.kind + '-' + participant.id
-          );
-          if (el) el.remove();
+          removeMediaElement(stream.mediaStreamTrack.kind + '-' + participant.id);
         });
       });
 
@@ -758,6 +755,12 @@ const LiveSession = (() => {
           videoEl.playsInline = true;
           // Mute local video to prevent echo
           if (participant.isLocal) {
+            // One self-view at a time: a rejoin comes with a new participant
+            // id, and the camera preview would cover this one.
+            var previous = getProgramView();
+            if (previous) previous.remove();
+            removeLocalPreview();
+            videoEl.dataset.program = '';
             videoEl.muted = true;
             // NOT mirrored: this element plays the PUBLISHED (composited)
             // track, i.e. the program feed. Mirroring would render shared
@@ -801,10 +804,28 @@ const LiveSession = (() => {
    * Remove a participant's video/audio elements.
    */
   function removeParticipantVideo(participantId) {
-    var videoEl = document.getElementById('video-' + participantId);
-    if (videoEl) videoEl.remove();
-    var audioEl = document.getElementById('audio-' + participantId);
-    if (audioEl) audioEl.remove();
+    removeMediaElement('video-' + participantId);
+    removeMediaElement('audio-' + participantId);
+  }
+
+  /** The local participant's view of their own published stream, if it's up. */
+  function getProgramView() {
+    return document.querySelector('#stage-video-container video[data-program]');
+  }
+
+  /**
+   * Remove a participant's video or audio element. When it was the program
+   * view, its badge goes too and the camera preview takes over.
+   */
+  function removeMediaElement(id) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    var wasProgram = 'program' in el.dataset;
+    el.remove();
+    if (!wasProgram) return;
+    var badge = document.getElementById('program-badge');
+    if (badge) badge.remove();
+    if (localStreams.camera) renderLocalPreview();
   }
 
   // --- Presenter Controls ---
@@ -991,11 +1012,12 @@ const LiveSession = (() => {
   }
 
   /**
-   * Render local camera preview for the presenter.
+   * Show the camera until the published stream is up. Never alongside it:
+   * both fill the stage, so the preview would hide a shared screen.
    */
   function renderLocalPreview() {
     var container = document.getElementById('stage-video-container');
-    if (!container) return;
+    if (!container || getProgramView()) return;
 
     var videoEl = document.getElementById('video-local-preview');
     if (!videoEl) {
