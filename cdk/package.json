@@ -15,7 +15,7 @@
     "postinstall": "cd lambda && npm install --omit=dev --silent"
   },
   "dependencies": {
-    "aws-cdk-lib": "^2.240.0",
+    "aws-cdk-lib": "^2.279.0",
     "constructs": "^10.3.0"
   },
   "devDependencies": {
@@ -31,7 +31,7 @@
     "@aws-sdk/client-ses": "^3.1047.0",
     "@aws-sdk/lib-dynamodb": "^3.1047.0",
     "@eslint/js": "^9.39.4",
-    "aws-cdk": "^2.150.0",
+    "aws-cdk": "^2.1152.0",
     "aws-jwt-verify": "^5.1.1",
     "eslint": "^9.39.4",
     "fast-check": "^3.19.0",
@@ -47,6 +47,12 @@
     ],
     "moduleNameMapper": {
       "^aws-jwt-verify$": "<rootDir>/node_modules/aws-jwt-verify"
+    }
+  },
+  "overrides": {
+    "jest-environment-jsdom": {
+      "jsdom": "$jsdom",
+      "@types/jsdom": "^28.0.2"
     }
   }
 }

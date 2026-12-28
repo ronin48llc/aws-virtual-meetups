@@ -9,7 +9,7 @@
 // is tracked as a follow-up.
 (async function() {
   try {
-    var module = await import('https://cdn.jsdelivr.net/npm/amazon-ivs-chat-messaging@1/+esm');
+    var module = await import('https://cdn.jsdelivr.net/npm/amazon-ivs-chat-messaging@1.1.1/+esm');
     window.IVSChat = module;
   } catch (e) {
     console.warn('Failed to load IVS Chat SDK:', e);
