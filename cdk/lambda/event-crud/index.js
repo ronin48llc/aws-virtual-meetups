@@ -14,12 +14,13 @@ const {
   UpdateCommand,
   DeleteCommand,
   QueryCommand,
+  BatchGetCommand,
 } = require('@aws-sdk/lib-dynamodb');
 const { LambdaClient, InvokeCommand } = require('@aws-sdk/client-lambda');
 const { S3Client, HeadObjectCommand, GetObjectCommand, PutObjectCommand } = require('@aws-sdk/client-s3');
 const crypto = require('crypto');
 
-const { EVENT_STATUS, GSI, SK, MAX_TITLE_LENGTH, MAX_DESCRIPTION_LENGTH, ANONYMOUS } = require('../shared/constants');
+const { EVENT_STATUS, GSI, SK, KEY_PREFIX, MAX_TITLE_LENGTH, MAX_DESCRIPTION_LENGTH, ANONYMOUS } = require('../shared/constants');
 const { buildEventPK, buildGSI1SK, buildGSI2PK, buildRateLimitPK, buildRateLimitSK } = require('../shared/dynamo-utils');
 const { success, created, badRequest, unauthorized, notFound, serverError, forbidden, buildResponse } = require('../shared/response');
 const { validateRequiredFields, isFutureDate, isValidDate, isValidLength, parseBody, sanitize, computeDurationFields, validateDurationFields } = require('../shared/validation');
@@ -247,6 +248,7 @@ async function createEvent(event) {
 
 const LIST_EVENTS_DEFAULT_LIMIT = 100;
 const LIST_EVENTS_MAX_LIMIT = 500;
+const BATCH_GET_MAX_KEYS = 100;
 
 /**
  * Decode an opaque pagination cursor (base64url-encoded JSON) back into a
@@ -296,6 +298,81 @@ function parseLimit(raw) {
 }
 
 /**
+ * Totals saved on the METRICS records when each event ended.
+ * @param {string[]} eventIds
+ * @returns {Promise<Map<string, number>>} Only the events that have a total.
+ */
+async function getFinalSignupTotals(eventIds) {
+  const totals = new Map();
+  for (let i = 0; i < eventIds.length; i += BATCH_GET_MAX_KEYS) {
+    const chunk = eventIds.slice(i, i + BATCH_GET_MAX_KEYS);
+    const idByPK = new Map(chunk.map((id) => [buildEventPK(id), id]));
+    const result = await docClient.send(new BatchGetCommand({
+      RequestItems: {
+        [TABLE_NAME]: {
+          Keys: [...idByPK.keys()].map((PK) => ({ PK, SK: SK.METRICS })),
+          ProjectionExpression: 'PK, totalAttendees',
+        },
+      },
+    }));
+    for (const item of (result.Responses && result.Responses[TABLE_NAME]) || []) {
+      if (typeof item.totalAttendees === 'number') {
+        totals.set(idByPK.get(item.PK), item.totalAttendees);
+      }
+    }
+  }
+  return totals;
+}
+
+/**
+ * Count an event's SIGNUP# rows, paging past DynamoDB's 1 MB cap.
+ * @param {string} eventId
+ * @returns {Promise<number>}
+ */
+async function countSignupRows(eventId) {
+  let total = 0;
+  let exclusiveStartKey;
+  do {
+    const result = await docClient.send(new QueryCommand({
+      TableName: TABLE_NAME,
+      KeyConditionExpression: 'PK = :pk AND begins_with(SK, :skPrefix)',
+      ExpressionAttributeValues: { ':pk': buildEventPK(eventId), ':skPrefix': KEY_PREFIX.SIGNUP },
+      Select: 'COUNT',
+      ...(exclusiveStartKey && { ExclusiveStartKey: exclusiveStartKey }),
+    }));
+    total += result.Count;
+    exclusiveStartKey = result.LastEvaluatedKey;
+  } while (exclusiveStartKey);
+  return total;
+}
+
+/**
+ * Sign-ups per event, for ranking the landing page's popular sessions.
+ * Finished events reuse the total saved when they ended, so only the rest
+ * are counted. A failure leaves the counts out: the list must load without
+ * them.
+ * @param {Object[]} items - Event records.
+ * @param {Object} logger
+ * @returns {Promise<Map<string, number>>}
+ */
+async function getSignupCounts(items, logger) {
+  try {
+    const finished = items.filter((i) => i.status === EVENT_STATUS.ENDED || i.status === EVENT_STATUS.PUBLISHED);
+    const counts = await getFinalSignupTotals(finished.map((i) => i.eventId));
+    await Promise.all(items.filter((i) => !counts.has(i.eventId)).map(async (i) => {
+      counts.set(i.eventId, await countSignupRows(i.eventId));
+    }));
+    return counts;
+  } catch (err) {
+    logger.error('Failed to count sign-ups, listing events without them', {
+      action: 'listEvents',
+      error: err.message,
+    });
+    return new Map();
+  }
+}
+
+/**
  * List upcoming events via GSI1.
  * Public access - no authentication required.
  *
@@ -303,9 +380,10 @@ function parseLimit(raw) {
  *   - limit:  optional, 1..LIST_EVENTS_MAX_LIMIT, defaults to LIST_EVENTS_DEFAULT_LIMIT.
  *   - cursor: optional opaque cursor returned from a prior page as `nextCursor`.
  *
- * Response shape: { events: [...], nextCursor?: string }.
+ * Response shape: { events: [...], nextCursor?: string }. Each event carries
+ * signupCount unless counting failed.
  */
-async function listEvents(event) {
+async function listEvents(event, logger) {
   const qs = (event && event.queryStringParameters) || {};
 
   const { value: limit, error: limitError } = parseLimit(qs.limit);
@@ -335,6 +413,7 @@ async function listEvents(event) {
   }
 
   const result = await docClient.send(new QueryCommand(queryParams));
+  const signupCounts = await getSignupCounts(result.Items || [], logger);
 
   const events = (result.Items || []).map((item) => {
     const mapped = {
@@ -354,6 +433,9 @@ async function listEvents(event) {
     }
     if (item.durationMinutes) {
       mapped.durationMinutes = item.durationMinutes;
+    }
+    if (signupCounts.has(item.eventId)) {
+      mapped.signupCount = signupCounts.get(item.eventId);
     }
 
     return mapped;
@@ -1199,7 +1281,7 @@ exports.handler = async (event) => {
 
     // Route: GET /events
     if (method === 'GET' && normalizedResource === '/events') {
-      return await listEvents(event);
+      return await listEvents(event, logger);
     }
 
     // Route: GET /events/{id}

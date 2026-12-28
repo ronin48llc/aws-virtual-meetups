@@ -103,6 +103,11 @@ test.describe('Event lifecycle — presenter / attendee / anonymous', () => {
     expect(signups.status).toBe(200);
     const emails = (signups.body.signups || []).map((s) => s.email);
     expect(emails).toContain(personas.attendee.email);
+
+    // The public list counts the sign-up, which is what ranks the landing
+    // page's popular sessions.
+    const listed = await attendee.publicGet('/events');
+    expect(listed.body.events.find((e) => e.eventId === shared.eventId).signupCount).toBe(1);
   });
 
   test('anonymous visitor can browse the event page', async () => {

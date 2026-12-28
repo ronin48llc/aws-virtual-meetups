@@ -14,6 +14,7 @@ jest.mock('@aws-sdk/lib-dynamodb', () => ({
   UpdateCommand: jest.fn((params) => ({ type: 'Update', params })),
   DeleteCommand: jest.fn((params) => ({ type: 'Delete', params })),
   QueryCommand: jest.fn((params) => ({ type: 'Query', params })),
+  BatchGetCommand: jest.fn((params) => ({ type: 'BatchGet', params })),
 }));
 
 // Mock S3 client for the recording existence check
@@ -288,6 +289,67 @@ describe('Event CRUD Lambda handler', () => {
       const event = buildEvent({ method: 'GET', resource: '/events' });
       const result = await handler(event);
       expect(result.statusCode).toBe(200);
+    });
+
+    describe('signupCount', () => {
+      const past = (n, status = 'ended') => ({ eventId: `evt_p${n}`, title: `Past ${n}`, status });
+      const listed = async () => {
+        const result = await handler(buildEvent({ method: 'GET', resource: '/events' }));
+        expect(result.statusCode).toBe(200);
+        return Object.fromEntries(JSON.parse(result.body).events.map((e) => [e.eventId, e.signupCount]));
+      };
+
+      /** Answers the three kinds of read by shape, so call order doesn't matter. */
+      function mockTable({ items, totals = {}, pages = {}, batchError }) {
+        mockSend.mockImplementation(async ({ type, params }) => {
+          if (type === 'BatchGet') {
+            if (batchError) throw batchError;
+            const { Keys } = params.RequestItems.TestTable;
+            expect(Keys.length).toBeLessThanOrEqual(100);
+            return { Responses: { TestTable: Keys
+              .filter(({ PK }) => PK.slice(6) in totals)
+              .map(({ PK }) => ({ PK, totalAttendees: totals[PK.slice(6)] })) } };
+          }
+          if (params.IndexName === 'GSI1') return { Items: items };
+          expect(params).toMatchObject({ Select: 'COUNT' });
+          expect(params.ExpressionAttributeValues[':skPrefix']).toBe('SIGNUP#');
+          const counts = pages[params.ExpressionAttributeValues[':pk'].slice(6)] || [0];
+          const page = params.ExclusiveStartKey ? params.ExclusiveStartKey.page : 0;
+          return { Count: counts[page], LastEvaluatedKey: page + 1 < counts.length ? { page: page + 1 } : undefined };
+        });
+      }
+      const sent = (type) => mockSend.mock.calls.map(([c]) => c).filter((c) => c.type === type);
+
+      afterEach(() => mockSend.mockReset());
+
+      it('uses the saved total for finished events and counts rows for the rest', async () => {
+        mockTable({
+          items: [{ eventId: 'evt_up', status: 'scheduled' }, { eventId: 'evt_live', status: 'live' }, past(1), past(2, 'published')],
+          totals: { evt_p1: 12, evt_p2: 0 },
+          pages: { evt_up: [1000, 7], evt_live: [3] },
+        });
+        expect(await listed()).toEqual({ evt_up: 1007, evt_live: 3, evt_p1: 12, evt_p2: 0 });
+        const counted = sent('Query').filter((c) => c.params.Select).map((c) => c.params.ExpressionAttributeValues[':pk']);
+        expect(new Set(counted)).toEqual(new Set(['EVENT#evt_up', 'EVENT#evt_live']));
+      });
+
+      it('counts rows for a finished event that has no saved total', async () => {
+        mockTable({ items: [past(1), past(2)], totals: { evt_p1: 5 }, pages: { evt_p2: [9] } });
+        expect(await listed()).toEqual({ evt_p1: 5, evt_p2: 9 });
+      });
+
+      it('splits the saved totals into DynamoDB-sized batches', async () => {
+        const items = Array.from({ length: 230 }, (_, n) => past(n));
+        mockTable({ items, totals: Object.fromEntries(items.map((e, n) => [e.eventId, n])) });
+        const counts = await listed();
+        expect(sent('BatchGet')).toHaveLength(3);
+        expect(counts.evt_p229).toBe(229);
+      });
+
+      it('still lists the events when counting fails', async () => {
+        mockTable({ items: [past(1)], batchError: new Error('throttled') });
+        expect(await listed()).toEqual({ evt_p1: undefined });
+      });
     });
 
     describe('pagination', () => {

@@ -33,6 +33,7 @@ E2E, **S** = smoke.
 | Event scheduling (create form, datetime, duration) | Presenter | `presenter schedules an event` | U (event-crud create), M |
 | Event discovery (public event page) | Attendee, Anonymous | `attendee discovers…`, `anonymous visitor can browse` | M |
 | RSVP / sign-up (one-click register) | Attendee | `attendee discovers the event and RSVPs` | U (signup) |
+| Popular sessions ranked by sign-ups (`signupCount` in the public list) | Attendee | same as RSVP | U (event-crud list), M |
 | Sign-up confirmation email | — | *excluded* (SES sandbox — see below) | U (email templates) |
 | Guest sees no other users' emails (privacy) | Anonymous | `anonymous visitor can browse` (asserts absence) | U (token-generator displayName) |
 
