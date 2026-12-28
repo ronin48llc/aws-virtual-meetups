@@ -1116,7 +1116,7 @@ const AnonymousViewer = (() => {
         return;
       }
 
-      // Reconnect to IVS stage with new PUBLISH+SUBSCRIBE token
+      // Reconnect to IVS stage with the signed-in attendee's token
       // The existing stage connection continues playing — we leave and rejoin with new capabilities
       if (data.stageToken && data.stageToken.token) {
         await _reconnectStage(data.stageToken.token);
@@ -1139,7 +1139,7 @@ const AnonymousViewer = (() => {
   }
 
   /**
-   * Reconnect to the IVS stage with a new token (PUBLISH+SUBSCRIBE).
+   * Reconnect to the IVS stage with a new token.
    * Leaves the current stage gracefully and rejoins with the upgraded token.
    * Stream playback continues without interruption because we only leave/rejoin
    * after the new token is ready.
@@ -1160,10 +1160,10 @@ const AnonymousViewer = (() => {
         stage = null;
       }
 
-      // Create a new stage with full capabilities (PUBLISH+SUBSCRIBE)
+      // Rejoin as a signed-in attendee, still watching only
       var strategy = {
         stageStreamsToPublish: function() { return []; },
-        shouldPublishParticipant: function() { return true; },
+        shouldPublishParticipant: function() { return false; },
         shouldSubscribeToParticipant: function() {
           return IVS.SubscribeType.AUDIO_VIDEO;
         },

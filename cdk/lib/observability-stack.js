@@ -528,8 +528,9 @@ class ObservabilityStack extends Stack {
     const ivsMetricsFn = new lambda.Function(this, 'IvsMetricsFunction', {
       functionName: `VirtualMeetup-IvsMetrics-${envName}`,
       runtime: lambda.Runtime.NODEJS_20_X,
-      handler: 'index.handler',
-      code: lambda.Code.fromAsset(path.join(__dirname, '../lambda/ivs-metrics/')),
+      handler: 'ivs-metrics/index.handler',
+      // The whole folder, as in api-stack: this function uses ../shared.
+      code: lambda.Code.fromAsset(path.join(__dirname, '../lambda')),
       timeout: Duration.seconds(30),
       memorySize: 256,
       logRetention: logs.RetentionDays.ONE_MONTH,

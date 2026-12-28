@@ -234,8 +234,9 @@ function generateWebVTT(segments) {
 function generateJekyllPost(metadata, hlsUrl, captionPath) {
   const title = metadata.title || 'Untitled Event';
   const description = metadata.description || '';
-  const date = metadata.scheduledStart || metadata.date || new Date().toISOString();
-  const duration = metadata.duration || 0;
+  const start = new Date(metadata.scheduledStart || metadata.date || Date.now());
+  const date = (isNaN(start.getTime()) ? new Date() : start).toISOString();
+  const duration = Number(metadata.duration) || 0;
 
   const frontMatter = [
     '---',
@@ -297,14 +298,16 @@ function escapeMarkdownHtml(str) {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+    .replace(/'/g, '&#39;')
+    // Markdown links and Jekyll template tags
+    .replace(/[[\]{}]/g, (c) => `&#${c.charCodeAt(0)};`);
 }
 
 /**
  * Escape special characters for YAML strings
  */
 function escapeYaml(str) {
-  return str.replace(/"/g, '\\"').replace(/\n/g, ' ');
+  return str.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/[\r\n]+/g, ' ');
 }
 
 /**

@@ -227,7 +227,8 @@ describe('Question Queue Property Tests', () => {
             mockBroadcast.mockReset();
             mockBroadcast.mockResolvedValue({ sent: 2, failed: 0, cleaned: 0 });
 
-            // Mock UpdateCommand
+            // Dispatcher authz, then UpdateCommand
+            mockSend.mockResolvedValueOnce({ Item: { role: 'presenter', eventId } });
             mockSend.mockResolvedValueOnce({});
 
             const event = buildWebSocketEvent({

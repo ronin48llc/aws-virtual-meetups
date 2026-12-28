@@ -108,6 +108,10 @@ const MAX_ANSWER_TEXT_LENGTH = 2000;
 // One spoken segment. Generous for speech, and within Amazon Translate's
 // 10,000-byte request limit for English.
 const MAX_CAPTION_TEXT_LENGTH = 3000;
+const MAX_MESSAGE_TEXT_LENGTH = 1000;
+
+// EVENT#{id} rows marking who may read chat but not send.
+const CHAT_RESTRICTION_PREFIX = 'CHATRESTRICT#';
 
 /**
  * Anonymous session constants.
@@ -115,6 +119,8 @@ const MAX_CAPTION_TEXT_LENGTH = 3000;
 const ANONYMOUS = Object.freeze({
   /** Maximum anonymous token requests per fingerprint per minute. */
   RATE_LIMIT_MAX: 10,
+  // Per network address. High enough for an office joining together.
+  RATE_LIMIT_MAX_PER_IP: 120,
   /** TTL for rate limit records in seconds (2 minutes). */
   RATE_LIMIT_TTL_SECONDS: 120,
   /** TTL for anonymous session records in seconds (24 hours). */
@@ -141,5 +147,7 @@ module.exports = {
   MAX_QUESTION_TEXT_LENGTH,
   MAX_ANSWER_TEXT_LENGTH,
   MAX_CAPTION_TEXT_LENGTH,
+  MAX_MESSAGE_TEXT_LENGTH,
+  CHAT_RESTRICTION_PREFIX,
   ANONYMOUS,
 };

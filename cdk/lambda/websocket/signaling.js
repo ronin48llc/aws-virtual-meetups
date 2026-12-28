@@ -16,12 +16,13 @@ const { DynamoDBClient } = require('@aws-sdk/client-dynamodb');
 const { DynamoDBDocumentClient, PutCommand, DeleteCommand, QueryCommand, UpdateCommand, BatchWriteCommand, GetCommand } = require('@aws-sdk/lib-dynamodb');
 const { ApiGatewayManagementApiClient, PostToConnectionCommand, DeleteConnectionCommand } = require('@aws-sdk/client-apigatewaymanagementapi');
 const { IVSRealTimeClient, DisconnectParticipantCommand, CreateParticipantTokenCommand } = require('@aws-sdk/client-ivs-realtime');
-const { IvschatClient, DisconnectUserCommand } = require('@aws-sdk/client-ivschat');
+const { IvschatClient, DisconnectUserCommand, CreateChatTokenCommand } = require('@aws-sdk/client-ivschat');
 const { broadcast, getConnectionsForEvent, sendToConnections } = require('./broadcast');
 const { checkRateLimit } = require('./rate-limiter');
 const { checkConnectionAuth } = require('./auth-check');
 const { buildEventPK, buildHandSK, buildQuestionSK, chunk } = require('../shared/dynamo-utils');
-const { KEY_PREFIX, SK, SESSION_ROLE, QUESTION_STATUS, MAX_DISPLAY_NAME_LENGTH, MAX_QUESTION_TEXT_LENGTH, MAX_ANSWER_TEXT_LENGTH, MAX_CAPTION_TEXT_LENGTH } = require('../shared/constants');
+const { KEY_PREFIX, SK, SESSION_ROLE, QUESTION_STATUS, MAX_DISPLAY_NAME_LENGTH, MAX_QUESTION_TEXT_LENGTH, MAX_ANSWER_TEXT_LENGTH, MAX_CAPTION_TEXT_LENGTH, MAX_MESSAGE_TEXT_LENGTH, CHAT_RESTRICTION_PREFIX } = require('../shared/constants');
+const { recordStageToken, revokeStageTokens } = require('../shared/stage-tokens');
 
 // @aws-sdk/client-translate ships with the nodejs20 Lambda runtime (functions
 // deploy via Code.fromAsset, unbundled) but is not a local devDependency.
@@ -68,6 +69,10 @@ const PRESENTER_ONLY_ACTIONS = new Set([
   'pinQuestion',
   'unpinQuestion',
   'dismissQuestion',
+  'answerQuestion',
+  'getAttendeeList',
+  'getQuestionQueue',
+  'getHandsList',
 ]);
 
 // Caption language codes selectable by viewers — must stay in sync with
@@ -177,9 +182,18 @@ async function handler(event) {
   // any action — expired tokens are rejected even if the WebSocket is
   // still open.
   // -------------------------------------------------------
-  const auth = await checkConnectionAuth(connectionId);
+  const auth = await checkConnectionAuth(connectionId, {
+    eventId,
+    action,
+    targetConnectionId: body.data?.targetConnectionId || body.targetConnectionId,
+  });
   if (!auth.allowed) {
-    return { statusCode: 401, body: 'Unauthorized: token expired' };
+    return { statusCode: auth.statusCode || 401, body: auth.body || 'Unauthorized: token expired' };
+  }
+  // Act on the person the target connection belongs to, not on whoever the
+  // message names alongside it.
+  if (auth.target && auth.target.userId) {
+    body.data = { ...(body.data || {}), userId: auth.target.userId };
   }
 
   // -------------------------------------------------------
@@ -673,6 +687,7 @@ async function handleDismissQuestion(eventId, body, connectionId) {
 // IVS Real-Time Stage participant token duration (minutes). Matches the
 // join/upgrade token-generator (max 720 = 12h).
 const STAGE_TOKEN_DURATION_MINUTES = 720;
+const CHAT_TOKEN_DURATION_MINUTES = 180;
 
 /**
  * IVS Stage capabilities for a connection's authoritative state. Mirrors
@@ -694,6 +709,52 @@ function stageCapabilitiesFor(role, hasSpeakPermission) {
     return ['PUBLISH', 'SUBSCRIBE'];
   }
   return ['SUBSCRIBE'];
+}
+
+/**
+ * Cancel the video passes a person holds for an event. Best-effort.
+ */
+async function revokeStageAccess(eventId, stageArn, userId, { reason, keepParticipantId } = {}) {
+  if (!stageArn || !userId) return;
+  await revokeStageTokens(docClient, {
+    tableName: TABLE_NAME,
+    eventId,
+    userId,
+    keepParticipantId,
+    disconnect: (participantId) => ivsRealTimeClient.send(new DisconnectParticipantCommand({
+      stageArn,
+      participantId,
+      reason: reason || 'Removed by presenter',
+    })),
+  });
+}
+
+/**
+ * Swap a person's chat pass for one that can read but not send.
+ * @returns {Promise<string|null>} The new chat token, or null on failure.
+ */
+async function moveToReadOnlyChat(eventId, targetConnectionId, userId) {
+  try {
+    const [eventRes, connRes] = await Promise.all([
+      docClient.send(new GetCommand({ TableName: TABLE_NAME, Key: { PK: buildEventPK(eventId), SK: SK.METADATA } })),
+      docClient.send(new GetCommand({ TableName: CONNECTIONS_TABLE_NAME, Key: { connectionId: targetConnectionId } })),
+    ]);
+    const roomIdentifier = eventRes?.Item?.chatRoomArn;
+    if (!roomIdentifier) return null;
+    const conn = connRes?.Item || {};
+    await ivsChatClient.send(new DisconnectUserCommand({ roomIdentifier, userId, reason: 'Chat restricted by presenter' }));
+    const result = await ivsChatClient.send(new CreateChatTokenCommand({
+      roomIdentifier,
+      userId,
+      capabilities: [],
+      sessionDurationInMinutes: CHAT_TOKEN_DURATION_MINUTES,
+      attributes: { displayName: conn.displayName || '', role: conn.role || SESSION_ROLE.ATTENDEE },
+    }));
+    return result?.token || null;
+  } catch (err) {
+    console.error('Failed to move user to read-only chat', { eventId, userId, error: err.message });
+    return null;
+  }
 }
 
 /**
@@ -751,7 +812,11 @@ async function mintStageToken(eventId, targetConnectionId) {
       },
     }));
 
-    return (result.participantToken && result.participantToken.token) || null;
+    const { token, participantId } = result.participantToken || {};
+    await recordStageToken(docClient, {
+      tableName: TABLE_NAME, eventId, userId: conn.userId, participantId, durationMinutes: STAGE_TOKEN_DURATION_MINUTES,
+    });
+    return token ? { token, participantId, stageArn, userId: conn.userId } : null;
   } catch (err) {
     console.error('Failed to mint stage token', { eventId, targetConnectionId, error: err.message });
     return null;
@@ -818,7 +883,8 @@ async function handlePromoteUser(eventId, body, connectionId) {
   // Mint a PUBLISH token from the now-updated connection state and deliver it
   // to the target only. Without this the promoted user keeps a SUBSCRIBE-only
   // token and IVS rejects any publish attempt.
-  const stageToken = await mintStageToken(eventId, targetConnectionId);
+  const minted = await mintStageToken(eventId, targetConnectionId);
+  const stageToken = minted && minted.token;
 
   await broadcastChangeWithToken(eventId, targetConnectionId, {
     type: 'ROLE_CHANGED',
@@ -862,7 +928,8 @@ async function handleDemoteUser(eventId, body, connectionId) {
   // Mint a fresh SUBSCRIBE-only token so the demoted user rejoins without
   // publish capability — their old co-presenter token stays PUBLISH-capable
   // until it's replaced.
-  const stageToken = await mintStageToken(eventId, targetConnectionId);
+  const minted = await mintStageToken(eventId, targetConnectionId);
+  const stageToken = minted && minted.token;
 
   await broadcastChangeWithToken(eventId, targetConnectionId, {
     type: 'ROLE_CHANGED',
@@ -873,6 +940,13 @@ async function handleDemoteUser(eventId, body, connectionId) {
       newRole: SESSION_ROLE.ATTENDEE,
     },
   }, stageToken);
+
+  // They have a view-only pass now, so cancel the ones that can publish.
+  if (minted) {
+    await revokeStageAccess(eventId, minted.stageArn, minted.userId, {
+      reason: 'Moved back to the audience', keepParticipantId: minted.participantId,
+    });
+  }
 
   console.info('User demoted to attendee', { eventId, targetConnectionId, userId, tokenIssued: Boolean(stageToken) });
   return { statusCode: 200, body: 'User demoted' };
@@ -905,7 +979,8 @@ async function handleGrantSpeak(eventId, body, connectionId) {
 
   // Speak permission grants PUBLISH capability — mint the token and deliver
   // it to the target so they can actually turn on their mic.
-  const stageToken = await mintStageToken(eventId, targetConnectionId);
+  const minted = await mintStageToken(eventId, targetConnectionId);
+  const stageToken = minted && minted.token;
 
   await broadcastChangeWithToken(eventId, targetConnectionId, {
     type: 'SPEAK_PERMISSION_CHANGED',
@@ -948,7 +1023,8 @@ async function handleRevokeSpeak(eventId, body, connectionId) {
 
   // Mint a fresh token reflecting the revoked state (SUBSCRIBE-only for a
   // plain attendee) so the user rejoins without publish capability.
-  const stageToken = await mintStageToken(eventId, targetConnectionId);
+  const minted = await mintStageToken(eventId, targetConnectionId);
+  const stageToken = minted && minted.token;
 
   await broadcastChangeWithToken(eventId, targetConnectionId, {
     type: 'SPEAK_PERMISSION_CHANGED',
@@ -959,6 +1035,13 @@ async function handleRevokeSpeak(eventId, body, connectionId) {
       hasSpeakPermission: false,
     },
   }, stageToken);
+
+  // They have a view-only pass now, so cancel the ones that can publish.
+  if (minted) {
+    await revokeStageAccess(eventId, minted.stageArn, minted.userId, {
+      reason: 'Speaking turn ended', keepParticipantId: minted.participantId,
+    });
+  }
 
   console.info('Speak permission revoked', { eventId, targetConnectionId, userId, tokenIssued: Boolean(stageToken) });
   return { statusCode: 200, body: 'Speak permission revoked' };
@@ -1037,6 +1120,9 @@ async function handleSendGroupMessage(eventId, body, connectionId) {
 
   if (!message) {
     return { statusCode: 400, body: 'Missing message' };
+  }
+  if (typeof message !== 'string' || message.length > MAX_MESSAGE_TEXT_LENGTH) {
+    return { statusCode: 400, body: `message must be <= ${MAX_MESSAGE_TEXT_LENGTH} characters` };
   }
 
   // Issue #79: derive sender identity from the connection record, not the
@@ -1130,6 +1216,9 @@ async function handleSendDirectMessage(eventId, body, connectionId) {
 
   if (!message) {
     return { statusCode: 400, body: 'Missing message' };
+  }
+  if (typeof message !== 'string' || message.length > MAX_MESSAGE_TEXT_LENGTH) {
+    return { statusCode: 400, body: `message must be <= ${MAX_MESSAGE_TEXT_LENGTH} characters` };
   }
 
   // Issue #79: derive sender identity from the connection record, not the
@@ -1346,12 +1435,26 @@ async function handleRestrictChat(eventId, body, connectionId) {
     ExpressionAttributeValues: { ':val': true },
   }));
 
+  // Kept with the event, so it still applies if they reconnect.
+  await docClient.send(new PutCommand({
+    TableName: TABLE_NAME,
+    Item: {
+      PK: buildEventPK(eventId),
+      SK: `${CHAT_RESTRICTION_PREFIX}${userId}`,
+      type: 'CHAT_RESTRICTION',
+      userId,
+      timestamp: new Date().toISOString(),
+    },
+  }));
+  const chatToken = await moveToReadOnlyChat(eventId, targetConnectionId, userId);
+
   await sendToConnection(targetConnectionId, {
     type: 'CHAT_RESTRICTED',
     eventId,
     data: {
       userId,
       message: 'Your chat participation has been restricted by the presenter',
+      ...(chatToken ? { chatToken } : {}),
     },
   });
 
@@ -1482,7 +1585,7 @@ async function handleGlobalMuteVideo(eventId, body, connectionId) {
  * @param {string} reason - The reason for the kick.
  * @returns {Promise<void>}
  */
-async function executeKickFlow(eventId, userId, targetConnectionId, reason) {
+async function executeKickFlow(eventId, userId, targetConnectionId, reason, beforeRemoval) {
   // Get event metadata for IVS Stage ARN and Chat Room ARN
   const pk = buildEventPK(eventId);
   const metadataResult = await docClient.send(new GetCommand({
@@ -1492,24 +1595,21 @@ async function executeKickFlow(eventId, userId, targetConnectionId, reason) {
 
   const metadata = metadataResult.Item;
 
-  // Disconnect from IVS Stage if stageArn is available
-  if (metadata?.ivsStageArn) {
-    try {
-      await ivsRealTimeClient.send(new DisconnectParticipantCommand({
-        stageArn: metadata.ivsStageArn,
-        participantId: userId,
-        reason: reason || 'Kicked by presenter',
-      }));
-    } catch (error) {
-      console.error('Failed to disconnect participant from IVS Stage', { eventId, userId, error: error.message });
-    }
+  // The owner can't be removed from their own event.
+  if (metadata?.ownerUserId && metadata.ownerUserId === userId) {
+    return false;
   }
 
-  // Disconnect from IVS Chat if chatRoomArn is available
-  if (metadata?.ivsChatRoomArn) {
+  if (beforeRemoval) {
+    await beforeRemoval();
+  }
+
+  // End their video and chat on the server, whatever their browser does.
+  await revokeStageAccess(eventId, metadata?.stageArn, userId, { reason });
+  if (metadata?.chatRoomArn) {
     try {
       await ivsChatClient.send(new DisconnectUserCommand({
-        roomIdentifier: metadata.ivsChatRoomArn,
+        roomIdentifier: metadata.chatRoomArn,
         userId,
         reason: reason || 'Kicked by presenter',
       }));
@@ -1557,6 +1657,7 @@ async function executeKickFlow(eventId, userId, targetConnectionId, reason) {
       console.error('Failed to close WebSocket on kick', { eventId, userId, targetConnectionId, error: error.message });
     }
   }
+  return true;
 }
 
 /**
@@ -1581,7 +1682,9 @@ async function handleKickUser(eventId, body, connectionId) {
     return { statusCode: 400, body: 'Missing targetConnectionId' };
   }
 
-  await executeKickFlow(eventId, userId, targetConnectionId, reason);
+  if (!await executeKickFlow(eventId, userId, targetConnectionId, reason)) {
+    return { statusCode: 403, body: 'This can\'t be done to the event owner' };
+  }
 
   // Broadcast USER_KICKED to remaining participants
   await broadcast(eventId, {
@@ -1620,26 +1723,23 @@ async function handleBanUser(eventId, body, connectionId) {
     return { statusCode: 400, body: 'Missing targetConnectionId' };
   }
 
-  // Execute kick flow first
-  await executeKickFlow(eventId, userId, targetConnectionId, reason);
-
-  // Write BAN#{userId} item to DynamoDB
-  const pk = buildEventPK(eventId);
-  const timestamp = new Date().toISOString();
-
-  await docClient.send(new PutCommand({
+  // Record the ban before removing them, so they can't rejoin in between.
+  const recordBan = () => docClient.send(new PutCommand({
     TableName: TABLE_NAME,
     Item: {
-      PK: pk,
+      PK: buildEventPK(eventId),
       SK: `BAN#${userId}`,
       eventId,
       userId,
       bannedBy,
       reason,
-      timestamp,
+      timestamp: new Date().toISOString(),
       type: 'BAN',
     },
   }));
+  if (!await executeKickFlow(eventId, userId, targetConnectionId, reason, recordBan)) {
+    return { statusCode: 403, body: 'This can\'t be done to the event owner' };
+  }
 
   // Broadcast USER_BANNED to remaining participants
   await broadcast(eventId, {
@@ -1865,7 +1965,6 @@ async function handleGetAttendeeList(eventId, body, connectionId) {
     .map(c => ({
       fingerprint: (c.sessionId || c.userId || '').slice(0, 12),
       label: c.displayName || `Anon-${(c.sessionId || '').slice(0, 6)}`,
-      sessionId: c.sessionId || '',
       joinedAt: c.connectedAt || '',
     }));
 

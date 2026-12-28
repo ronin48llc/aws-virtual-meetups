@@ -113,6 +113,7 @@ describe('Sign-Up Property Tests', () => {
             const claims = {
               sub: userId,
               email: email,
+              email_verified: 'true',
               'custom:displayName': displayName,
             };
 

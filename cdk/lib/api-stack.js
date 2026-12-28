@@ -438,11 +438,15 @@ class ApiStack extends Stack {
 
     // The signaling Lambda mints PUBLISH-capable stage tokens when a
     // presenter promotes a co-presenter or grants speak permission, then
-    // delivers them to the target connection only.
+    // delivers them to the target connection only. It also ends people's
+    // video and chat when they are kicked, banned, demoted or restricted.
     wsSignalingFn.addToRolePolicy(new iam.PolicyStatement({
       effect: iam.Effect.ALLOW,
       actions: [
         'ivs:CreateParticipantToken',
+        'ivs:DisconnectParticipant',
+        'ivschat:CreateChatToken',
+        'ivschat:DisconnectUser',
       ],
       resources: ['*'],
     }));
@@ -714,6 +718,14 @@ class ApiStack extends Stack {
     });
 
     wsSignalingFn.addToRolePolicy(apiGatewayManagePolicy);
+    // Closing a kicked person's connection
+    wsSignalingFn.addToRolePolicy(new iam.PolicyStatement({
+      effect: iam.Effect.ALLOW,
+      actions: ['execute-api:ManageConnections'],
+      resources: [
+        `arn:aws:execute-api:${this.region}:${this.account}:${webSocketApi.apiId}/${webSocketStage.stageName}/DELETE/@connections/*`,
+      ],
+    }));
     wsConnectFn.addToRolePolicy(apiGatewayManagePolicy);
     wsDisconnectFn.addToRolePolicy(apiGatewayManagePolicy);
     sessionManagerFn.addToRolePolicy(apiGatewayManagePolicy);

@@ -11,6 +11,7 @@ const { DynamoDBClient } = require('@aws-sdk/client-dynamodb');
 const { DynamoDBDocumentClient, PutCommand, GetCommand, QueryCommand, DeleteCommand } = require('@aws-sdk/lib-dynamodb');
 const { broadcast } = require('./broadcast');
 const { verifyIdToken } = require('../shared/jwt-verifier');
+const { MAX_DISPLAY_NAME_LENGTH } = require('../shared/constants');
 
 const ddbClient = new DynamoDBClient({});
 const docClient = DynamoDBDocumentClient.from(ddbClient);
@@ -72,7 +73,6 @@ async function handler(event) {
   const token = queryParams.token;
   const eventId = queryParams.eventId;
   const claimedRole = queryParams.role || 'attendee';
-  const displayName = queryParams.displayName || '';
   const isAnonymous = queryParams.anonymous === 'true';
   const sessionId = queryParams.sessionId || '';
 
@@ -125,7 +125,6 @@ async function handler(event) {
           data: {
             fingerprint: sessionId.slice(0, 12),
             label: `Anon-${sessionId.slice(0, 6)}`,
-            sessionId,
             joinedAt: now.toISOString(),
           },
         }, { excludeConnectionId: connectionId });
@@ -157,10 +156,9 @@ async function handler(event) {
   }
   const userId = claims.sub;
   const email = claims.email || '';
-  // displayName is broadcast to every participant. When the client sends
-  // none, fall back to the verified email's local-part — never the full
-  // address.
-  const safeDisplayName = displayName || email.split('@')[0] || 'Attendee';
+  // Broadcast to every participant, so it comes from the account and not the
+  // URL. Falls back to the email's local-part — never the full address.
+  const safeDisplayName = String(claims.name || email.split('@')[0] || 'Attendee').slice(0, MAX_DISPLAY_NAME_LENGTH);
   const tokenExp = typeof claims.exp === 'number' ? claims.exp : null;
 
   // Validate the claimed role is one of the known values. The query string is

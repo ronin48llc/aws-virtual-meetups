@@ -41,6 +41,7 @@ function getAuthClaims(event) {
     userId: claims.sub,
     email: claims.email || '',
     displayName: claims.email || '',
+    emailVerified: claims.email_verified === true || claims.email_verified === 'true',
   };
 }
 
@@ -108,6 +109,10 @@ async function signUpForEvent(event, eventId) {
   const email = (claims.email || '').trim();
   if (!isValidEmail(email)) {
     return badRequest('Authenticated user has no valid email claim');
+  }
+  // We email this address, so it has to be theirs.
+  if (!claims.emailVerified) {
+    return forbidden('Email verification required');
   }
 
   if (!isValidLength(data.displayName, 1, MAX_DISPLAY_NAME_LENGTH)) {

@@ -24,6 +24,8 @@ const LiveSession = (() => {
   let eventId = null;
   let participantToken = null;
   let chatToken = null;
+  let chatRestricted = false;
+  const CHAT_RESTRICTED_MESSAGE = 'Your chat participation has been restricted by the presenter.';
   let userRole = 'attendee'; // 'presenter' | 'co-presenter' | 'attendee'
   let hasSpeakPermission = false; // attendee granted mic (publish) without a role change
   let currentUserId = null;
@@ -113,6 +115,7 @@ const LiveSession = (() => {
     eventId = config.eventId;
     participantToken = config.participantToken;
     chatToken = config.chatToken;
+    chatRestricted = false;
     userRole = config.role || 'attendee';
     currentUserId = config.userId || '';
     currentUserEmail = config.email || '';
@@ -1459,8 +1462,15 @@ const LiveSession = (() => {
     var currentTab = getCurrentChatTab();
 
     if (currentTab === 'group') {
+      if (chatRestricted) {
+        showNotification(CHAT_RESTRICTED_MESSAGE);
+        return;
+      }
       var request = new chatRoom._SendMessageRequest(message);
-      chatRoom.sendMessage(request);
+      Promise.resolve(chatRoom.sendMessage(request)).catch(function(err) {
+        console.warn('LiveSession: Chat message rejected', err);
+        showNotification('Your message was not sent. The chat did not accept it.');
+      });
     } else {
       // Direct message — presenter selects recipient from dropdown
       if (userRole === 'presenter') {
@@ -2527,6 +2537,10 @@ const LiveSession = (() => {
       switch (msg.type) {
         case 'ATTENDEE_JOINED':
           if (msg.data && userRole === 'presenter') {
+            // The full list can arrive first and already include them.
+            dashboardAttendees = dashboardAttendees.filter(function(a) {
+              return a.connectionId !== msg.data.connectionId;
+            });
             dashboardAttendees.push({
               userId: msg.data.userId,
               displayName: msg.data.displayName,
@@ -2549,6 +2563,10 @@ const LiveSession = (() => {
               }
               return a.userId !== msg.data.userId;
             });
+            // Guests leave through this message too, named by their short id.
+            dashboardAnonymousAttendees = dashboardAnonymousAttendees.filter(function(a) {
+              return 'anon-' + (a.fingerprint || '').substring(0, 8) !== msg.data.userId;
+            });
             renderDashboardAttendees();
           }
           break;
@@ -2560,6 +2578,9 @@ const LiveSession = (() => {
           break;
         case 'ANON_JOINED':
           if (msg.data && userRole === 'presenter') {
+            dashboardAnonymousAttendees = dashboardAnonymousAttendees.filter(function(a) {
+              return a.fingerprint !== msg.data.fingerprint;
+            });
             dashboardAnonymousAttendees.push({
               fingerprint: msg.data.fingerprint,
               displayLabel: msg.data.label || ('Anon-' + (msg.data.fingerprint || '').substring(0, 6)),
@@ -2765,7 +2786,16 @@ const LiveSession = (() => {
           showNotification('Your video has been disabled by the presenter.');
           break;
         case 'CHAT_RESTRICTED':
-          showNotification((msg.data && msg.data.message) || 'Your chat participation has been restricted by the presenter.');
+          chatRestricted = true;
+          showNotification((msg.data && msg.data.message) || CHAT_RESTRICTED_MESSAGE);
+          // The server ended the old chat connection; this one can only read.
+          if (msg.data && msg.data.chatToken) {
+            chatToken = msg.data.chatToken;
+            if (chatRoom) {
+              try { chatRoom.disconnect(); } catch (e) { /* already closed */ }
+            }
+            connectChat();
+          }
           break;
         case 'CHAT_DISABLED':
           showNotification((msg.data && msg.data.message) || 'Group chat is currently disabled by the presenter.');

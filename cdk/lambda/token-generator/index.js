@@ -13,7 +13,8 @@ const { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, UpdateComm
 const { IVSRealTimeClient, CreateParticipantTokenCommand } = require('@aws-sdk/client-ivs-realtime');
 const { IvschatClient, CreateChatTokenCommand } = require('@aws-sdk/client-ivschat');
 
-const { EVENT_STATUS, SESSION_ROLE, SK } = require('../shared/constants');
+const { EVENT_STATUS, SESSION_ROLE, SK, CHAT_RESTRICTION_PREFIX } = require('../shared/constants');
+const { recordStageToken } = require('../shared/stage-tokens');
 const { buildEventPK, buildSignupSK, buildAnonSessionSK } = require('../shared/dynamo-utils');
 const { success, badRequest, unauthorized, notFound, forbidden, serverError } = require('../shared/response');
 const { parseBody, validateFingerprint } = require('../shared/validation');
@@ -97,6 +98,28 @@ function determineChatCapabilities(role) {
     return ['SEND_MESSAGE', 'DISCONNECT_USER'];
   }
   return ['SEND_MESSAGE'];
+}
+
+/**
+ * Whether the presenter has banned this person from the event.
+ */
+async function isBanned(eventId, userId) {
+  const record = await docClient.send(new GetCommand({
+    TableName: TABLE_NAME,
+    Key: { PK: buildEventPK(eventId), SK: `BAN#${userId}` },
+  }));
+  return Boolean(record && record.Item);
+}
+
+/**
+ * Whether the presenter has limited this person to reading chat.
+ */
+async function isChatRestricted(eventId, userId) {
+  const record = await docClient.send(new GetCommand({
+    TableName: TABLE_NAME,
+    Key: { PK: buildEventPK(eventId), SK: `${CHAT_RESTRICTION_PREFIX}${userId}` },
+  }));
+  return Boolean(record && record.Item);
 }
 
 /**
@@ -257,12 +280,7 @@ async function joinEvent(event, eventId) {
   }
 
   // Check if user is banned from this event
-  const banRecord = await docClient.send(new GetCommand({
-    TableName: TABLE_NAME,
-    Key: { PK: buildEventPK(eventId), SK: `BAN#${claims.userId}` },
-  }));
-
-  if (banRecord.Item) {
+  if (await isBanned(eventId, claims.userId)) {
     return forbidden('You are banned from this event');
   }
 
@@ -289,7 +307,9 @@ async function joinEvent(event, eventId) {
 
   // Determine capabilities
   const stageCapabilities = determineStageCapabilities(role, hasSpeakPermission);
-  const chatCapabilities = determineChatCapabilities(role);
+  const chatCapabilities = role === SESSION_ROLE.ATTENDEE && await isChatRestricted(eventId, claims.userId)
+    ? []
+    : determineChatCapabilities(role);
 
   // Generate IVS Real-Time Stage participant token
   const stageTokenResult = await ivsRealTimeClient.send(new CreateParticipantTokenCommand({
@@ -302,6 +322,14 @@ async function joinEvent(event, eventId) {
       role,
     },
   }));
+
+  await recordStageToken(docClient, {
+    tableName: TABLE_NAME,
+    eventId,
+    userId: claims.userId,
+    participantId: stageTokenResult.participantToken.participantId,
+    durationMinutes: STAGE_TOKEN_DURATION_MINUTES,
+  });
 
   // Generate IVS Chat token
   const chatTokenResult = await ivsChatClient.send(new CreateChatTokenCommand({
@@ -337,7 +365,7 @@ async function joinEvent(event, eventId) {
 
 /**
  * Upgrade an anonymous session to a registered user session.
- * Issues IVS Stage token with PUBLISH + SUBSCRIBE capabilities and
+ * Issues a view-only IVS Stage token, as for any attendee, and
  * IVS Chat token with SEND_MESSAGE capability.
  *
  * Request body: { anonSessionId, fingerprint }
@@ -351,6 +379,11 @@ async function upgradeSession(event, eventId) {
   const claims = getAuthClaims(event);
   if (!claims) {
     return unauthorized();
+  }
+
+  // The same conditions as joining directly
+  if (!isEmailVerified(claims)) {
+    return forbidden('Email verification required');
   }
 
   // 2. Parse and validate request body
@@ -425,15 +458,20 @@ async function upgradeSession(event, eventId) {
     return serverError('Event streaming resources not available');
   }
 
+  if (await isBanned(eventId, claims.userId)) {
+    return forbidden('You are banned from this event');
+  }
+
   // 6. Auto-register attendee (non-blocking)
   await autoRegisterIfNeeded(eventId, claims);
 
-  // Upgraded users are attendees with full capabilities
+  // An upgraded guest is an ordinary attendee: they watch and chat. Going on
+  // camera needs the presenter to grant it, as for everyone else.
   const role = SESSION_ROLE.ATTENDEE;
-  const stageCapabilities = ['PUBLISH', 'SUBSCRIBE'];
-  const chatCapabilities = ['SEND_MESSAGE'];
+  const stageCapabilities = determineStageCapabilities(role, false);
+  const chatCapabilities = await isChatRestricted(eventId, claims.userId) ? [] : determineChatCapabilities(role);
 
-  // 7. Call IVS CreateParticipantToken with PUBLISH + SUBSCRIBE capabilities
+  // 7. Call IVS CreateParticipantToken
   let stageTokenResult;
   try {
     stageTokenResult = await ivsRealTimeClient.send(new CreateParticipantTokenCommand({
@@ -450,6 +488,13 @@ async function upgradeSession(event, eventId) {
     console.error('Failed to create stage token during upgrade:', err);
     return serverError('Upgrade failed. Please try again.');
   }
+  await recordStageToken(docClient, {
+    tableName: TABLE_NAME,
+    eventId,
+    userId: claims.userId,
+    participantId: stageTokenResult.participantToken.participantId,
+    durationMinutes: STAGE_TOKEN_DURATION_MINUTES,
+  });
 
   // 8. Call IVS Chat CreateChatToken with SEND_MESSAGE capability
   let chatTokenResult;

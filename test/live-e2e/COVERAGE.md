@@ -37,6 +37,7 @@ E2E, **S** = smoke.
 | Sign-up confirmation email | — | *excluded* (sent, not read — see below) | U (email templates) |
 | Guest sees no other users' emails (privacy) | Anonymous | `anonymous visitor can browse` (asserts absence) | U (token-generator displayName) |
 | Members can't change their own role | Attendee | `a member cannot make themselves an organizer` | U (auth-stack) |
+| A guest who signs in watches and chats, and can't go on camera | Attendee | `a guest who signs in can watch and chat, but not go on camera` | U (live-session-permissions) |
 
 ### During the event
 

@@ -305,6 +305,24 @@ test.describe('Event lifecycle — presenter / attendee / anonymous', () => {
     );
   });
 
+  test('a guest who signs in can watch and chat, but not go on camera', async () => {
+    const result = await attendee.page.evaluate(async (eventId) => {
+      const post = async (path, body, headers) => {
+        const r = await fetch(`${window.API_BASE_URL}/events/${eventId}/${path}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...headers },
+          body: JSON.stringify(body),
+        });
+        return { status: r.status, body: await r.json() };
+      };
+      const fingerprint = await Fingerprint.generate();
+      const guest = await post('join-anonymous', { fingerprint });
+      return post('upgrade-session', { anonSessionId: guest.body.sessionId, fingerprint }, { Authorization: `Bearer ${Auth.getIdToken()}` });
+    }, shared.eventId);
+    expect(result.status).toBe(200);
+    expect(result.body.capabilities).toEqual({ stage: ['SUBSCRIBE'], chat: ['SEND_MESSAGE'] });
+  });
+
   test('attendee raises a hand and asks a question', async () => {
     const a = attendee.page;
     // Raise hand.
