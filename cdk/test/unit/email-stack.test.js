@@ -25,7 +25,7 @@ describe('EmailStack', () => {
 
     test('creates Lambda function with index.handler', () => {
       template.hasResourceProperties('AWS::Lambda::Function', {
-        Handler: 'index.handler',
+        Handler: 'email-sender/index.handler',
       });
     });
 

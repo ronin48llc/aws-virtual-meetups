@@ -311,13 +311,13 @@ describe('Abuse Prevention Property Tests', () => {
               Item: {
                 PK: `EVENT#${eventId}`,
                 SK: 'METADATA',
-                ivsStageArn: stageArn,
-                ivsChatRoomArn: chatRoomArn,
+                stageArn,
+                chatRoomArn,
               },
             });
 
-            // Mock: DeleteCommand for connection removal
-            mockDdbSend.mockResolvedValueOnce({});
+            // Mock: the video passes this person was given
+            mockDdbSend.mockResolvedValueOnce({ Items: [{ SK: 'STAGETOKEN#x#part-1', participantId: 'part-1' }] });
 
             const event = buildWebSocketEvent({
               action: 'kickUser',
@@ -332,7 +332,7 @@ describe('Abuse Prevention Property Tests', () => {
             const { DisconnectParticipantCommand } = require('@aws-sdk/client-ivs-realtime');
             expect(DisconnectParticipantCommand).toHaveBeenCalledWith({
               stageArn,
-              participantId: userId,
+              participantId: 'part-1',
               reason: 'Disruptive behavior',
             });
             expect(mockIvsRealTimeSend).toHaveBeenCalled();

@@ -129,7 +129,8 @@ describe('Publication Property Tests', () => {
               .replace(/</g, '&lt;')
               .replace(/>/g, '&gt;')
               .replace(/"/g, '&quot;')
-              .replace(/'/g, '&#39;');
+              .replace(/'/g, '&#39;')
+              .replace(/[[\]{}]/g, (c) => `&#${c.charCodeAt(0)};`);
             expect(result).toContain(htmlEscapedTitle);
 
             // Must contain the caption track reference
@@ -163,7 +164,7 @@ describe('Publication Property Tests', () => {
             const result = generateJekyllPost(metadata, hlsUrl, captionPath);
 
             // Front matter must include the date
-            expect(result).toContain(`date: ${metadata.scheduledStart}`);
+            expect(result).toContain(`date: ${new Date(metadata.scheduledStart).toISOString()}`);
           }
         ),
         { numRuns: 100 }

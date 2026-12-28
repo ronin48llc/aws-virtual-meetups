@@ -68,7 +68,7 @@ describe('signaling.js — per-message tokenExp check (issue #4)', () => {
     const result = await handler(buildEvent());
     expect(result.statusCode).toBe(401);
     expect(result.body).toMatch(/token expired/i);
-    expect(mockCheckConnectionAuth).toHaveBeenCalledWith('conn-123');
+    expect(mockCheckConnectionAuth).toHaveBeenCalledWith('conn-123', expect.objectContaining({ action: 'raiseHand', eventId: 'evt_abc123' }));
   });
 
   it('continues to action dispatch when checkConnectionAuth allows', async () => {
@@ -109,7 +109,7 @@ describe('auth-check.js — checkConnectionAuth (issue #4)', () => {
       Item: { connectionId: 'conn-123', tokenExp: Math.floor(Date.now() / 1000) - 60 },
     });
     const result = await checkConnectionAuth('conn-123');
-    expect(result).toEqual({ allowed: false, reason: 'token-expired' });
+    expect(result).toMatchObject({ allowed: false, statusCode: 401, reason: 'token-expired' });
   });
 
   it('allows a non-expired token', async () => {
@@ -127,15 +127,13 @@ describe('auth-check.js — checkConnectionAuth (issue #4)', () => {
     expect(result.allowed).toBe(true);
   });
 
-  it('allows when the record cannot be loaded (DDB blip)', async () => {
+  it('refuses when the record cannot be loaded', async () => {
     mockSend.mockRejectedValueOnce(new Error('DDB unavailable'));
-    const result = await checkConnectionAuth('conn-123');
-    expect(result).toEqual({ allowed: true, connection: null });
+    expect(await checkConnectionAuth('conn-123')).toMatchObject({ allowed: false, statusCode: 500 });
   });
 
-  it('allows with a null connection when no record is found', async () => {
+  it('refuses a connection with no record, such as someone who was kicked', async () => {
     mockSend.mockResolvedValueOnce({ Item: undefined });
-    const result = await checkConnectionAuth('conn-123');
-    expect(result).toEqual({ allowed: true, connection: null });
+    expect(await checkConnectionAuth('conn-123')).toMatchObject({ allowed: false, statusCode: 401 });
   });
 });

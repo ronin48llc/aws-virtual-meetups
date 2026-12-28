@@ -71,6 +71,8 @@ describe('Attendee list / ATTENDEE_JOINED — no email leak (issue #85)', () => 
       { connectionId: 'conn-b', userId: 'user-b', displayName: 'Bob',   email: 'bob@example.com',   role: 'presenter', eventId: 'evt_x' },
     ]);
 
+    const caller = { Item: { connectionId: 'conn-caller', eventId: 'evt_x', role: 'presenter' } };
+    mockSend.mockResolvedValueOnce(caller).mockResolvedValueOnce(caller);
     const event = {
       requestContext: { connectionId: 'conn-caller' },
       body: JSON.stringify({ action: 'getAttendeeList', eventId: 'evt_x' }),
@@ -108,7 +110,7 @@ describe('Attendee list / ATTENDEE_JOINED — no email leak (issue #85)', () => 
         token: 'jwt',
         eventId: 'evt_x',
         userId: 'user-new',
-        displayName: 'Newcomer',
+        displayName: 'Someone Else',
         email: 'newcomer@example.com',
         role: 'attendee',
       },
@@ -124,7 +126,7 @@ describe('Attendee list / ATTENDEE_JOINED — no email leak (issue #85)', () => 
         type: 'ATTENDEE_JOINED',
         data: expect.objectContaining({
           userId: 'user-new',
-          displayName: 'Newcomer',
+          displayName: 'newcomer', // from the account, not the URL
           role: 'attendee',
           connectionId: 'conn-new',
         }),

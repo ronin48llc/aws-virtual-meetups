@@ -366,7 +366,7 @@ describe('Anonymous Token Lambda handler', () => {
         );
       });
 
-      it('includes fingerprint as participant attribute', async () => {
+      it('does not show the fingerprint to other participants', async () => {
         const event = buildEvent({
           method: 'POST',
           resource: '/events/{id}/join-anonymous',
@@ -377,13 +377,26 @@ describe('Anonymous Token Lambda handler', () => {
         await handler(event);
 
         const { CreateParticipantTokenCommand } = require('@aws-sdk/client-ivs-realtime');
-        expect(CreateParticipantTokenCommand).toHaveBeenCalledWith(
-          expect.objectContaining({
-            attributes: expect.objectContaining({
-              fingerprint: validFingerprint,
-            }),
-          })
-        );
+        expect(JSON.stringify(CreateParticipantTokenCommand.mock.calls[0][0].attributes)).not.toContain(validFingerprint);
+      });
+
+      it('limits requests per network address, whatever fingerprint each one uses', async () => {
+        const { UpdateItemCommand } = require('@aws-sdk/client-dynamodb');
+        const event = buildEvent({
+          method: 'POST',
+          resource: '/events/{id}/join-anonymous',
+          pathParameters: { id: 'evt_abc' },
+          body: { fingerprint: validFingerprint },
+        });
+        event.requestContext = { ...event.requestContext, http: { sourceIp: '203.0.113.9' } };
+        mockDdbSend.mockReset();
+        mockIvsSend.mockReset();
+        mockDdbSend.mockResolvedValueOnce({ Attributes: { count: { N: '121' } } });
+
+        const result = await handler(event);
+
+        expect(result.statusCode).toBe(429);
+        expect(JSON.stringify(UpdateItemCommand.mock.calls)).toContain('203.0.113.9');
       });
 
       it('sets token duration to 720 minutes', async () => {

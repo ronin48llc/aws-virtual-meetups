@@ -66,6 +66,28 @@ exports.handler = async (event) => {
 };
 
 /**
+ * Count this request against its network address. The fingerprint limit alone
+ * doesn't hold, because the caller chooses the fingerprint.
+ * @returns {Promise<boolean>} True when the address is over its limit.
+ */
+async function isAddressOverLimit(event) {
+  const ctx = event.requestContext || {};
+  const sourceIp = (ctx.http && ctx.http.sourceIp) || (ctx.identity && ctx.identity.sourceIp);
+  if (!sourceIp) return false;
+  try {
+    const result = await ddbClient.send(new UpdateItemCommand(buildIncrementRateLimitParams({
+      tableName: TABLE_NAME,
+      fingerprint: `guest-ip-${sourceIp}`,
+      isoMinute: new Date().toISOString().slice(0, 16),
+    })));
+    return parseInt(result.Attributes.count.N, 10) > ANONYMOUS.RATE_LIMIT_MAX_PER_IP;
+  } catch (err) {
+    console.error('Address rate limit check failed, continuing', { error: err.message });
+    return false;
+  }
+}
+
+/**
  * Generate an anonymous stage token for live viewing.
  * @param {Object} event - API Gateway event.
  * @param {string} eventId - Event identifier.
@@ -82,6 +104,10 @@ async function joinAnonymous(event, eventId) {
   const { valid: fpValid, error: fpError } = validateFingerprint(fingerprint);
   if (!fpValid) {
     return badRequest(fpError);
+  }
+
+  if (await isAddressOverLimit(event)) {
+    return buildResponse(429, { error: 'Too Many Requests', message: 'Too many requests. Try again later.' });
   }
 
   // 2. Query event metadata to check status is LIVE
@@ -140,7 +166,6 @@ async function joinAnonymous(event, eventId) {
       userId: `anon-${fingerprint.slice(0, 6)}`,
       attributes: {
         displayName: 'Anonymous Viewer',
-        fingerprint: fingerprint,
       },
       duration: 720, // 720 minutes max
     }));
@@ -206,6 +231,10 @@ async function playbackAnonymous(event, eventId) {
   }
 
   const trimmedFingerprint = fingerprint.trim();
+
+  if (await isAddressOverLimit(event)) {
+    return buildResponse(429, { error: 'Too Many Requests', message: 'Too many requests. Try again later.' });
+  }
 
   // 3. Query event metadata to verify recording exists and has a playback URL
   const recordingResult = await ddbClient.send(new GetItemCommand({

@@ -78,7 +78,7 @@ describe('kick fan-out and dashboard rejoin race', () => {
     jest.useRealTimers();
   });
 
-  async function initAs(role) {
+  async function initAs(role, extra) {
     document.body.innerHTML = LiveSession.renderPage({ id: 'evt-1' });
     await LiveSession.init({
       eventId: 'evt-1',
@@ -87,6 +87,7 @@ describe('kick fan-out and dashboard rejoin race', () => {
       email: 'self@example.com',
       wsUrl: 'wss://ws.example/s',
       eventStatus: 'live',
+      ...extra,
     });
     const ws = lastSocket();
     ws._open();
@@ -117,6 +118,67 @@ describe('kick fan-out and dashboard rejoin race', () => {
       data: { userId, displayName, email: displayName + '@x', role: 'attendee', connectionId },
     });
   }
+
+  test('someone already in the full list is not added again when their join message arrives', async () => {
+    const ws = await initAs('presenter');
+    seedList(ws, [{ userId: 'u1', displayName: 'Alice', connectionId: 'conn-1' }]);
+    join(ws, { userId: 'u1', displayName: 'Alice', connectionId: 'conn-1' });
+    expect(attendeeConnectionIds()).toEqual(['conn-1']);
+  });
+
+  test('a guest is listed once, and removed when they leave', async () => {
+    const ws = await initAs('presenter');
+    seedList(ws, []);
+    const guest = { fingerprint: 'abcdef123456', label: 'Anon-abcdef' };
+    ws._message({ type: 'ANON_LIST', data: { anonymous: [guest] } });
+    ws._message({ type: 'ANON_JOINED', data: guest });
+    expect(displayNames().match(/Anon-abcdef/g)).toHaveLength(1);
+    ws._message({ type: 'ATTENDEE_LEFT', data: { userId: 'anon-abcdef12', connectionId: 'conn-g' } });
+    expect(displayNames()).not.toContain('Anon-abcdef');
+  });
+
+  describe('restricted chat', () => {
+    let rooms;
+    beforeEach(() => {
+      rooms = [];
+      window.IVSChat = {
+        ChatRoom: function ChatRoom(options) {
+          Object.assign(this, { options, addListener: () => {}, connect: jest.fn(), disconnect: jest.fn(), sendMessage: jest.fn(() => Promise.resolve()) });
+          rooms.push(this);
+        },
+        SendMessageRequest: function SendMessageRequest(content) { this.content = content; },
+      };
+    });
+    afterEach(() => { delete window.IVSChat; });
+
+    const type = (text) => {
+      document.getElementById('chat-input').value = text;
+      LiveSession.sendChatMessage({ preventDefault: () => {} });
+    };
+
+    test('moves to the read-only pass the server sent, and stops sending', async () => {
+      const ws = await initAs('attendee', { chatToken: 'full' });
+      type('hello');
+      expect(rooms[0].sendMessage).toHaveBeenCalledTimes(1);
+
+      ws._message({ type: 'CHAT_RESTRICTED', data: { userId: 'u-self', chatToken: 'read-only' } });
+      expect(rooms).toHaveLength(2);
+      expect(rooms[0].disconnect).toHaveBeenCalled();
+      expect((await rooms[1].options.tokenProvider()).token).toBe('read-only');
+
+      type('hello again');
+      expect(rooms[1].sendMessage).not.toHaveBeenCalled();
+      expect(document.body.textContent).toContain('restricted by the presenter');
+    });
+
+    test('says so when the chat refuses a message', async () => {
+      await initAs('attendee', { chatToken: 'full' });
+      rooms[0].sendMessage.mockReturnValue(Promise.reject(new Error('406')));
+      type('blocked');
+      for (let i = 0; i < 5; i += 1) await Promise.resolve();
+      expect(document.body.textContent).toContain('Your message was not sent');
+    });
+  });
 
   describe('USER_KICKED fan-out', () => {
     test('self-disconnects when the kicked userId is us', async () => {

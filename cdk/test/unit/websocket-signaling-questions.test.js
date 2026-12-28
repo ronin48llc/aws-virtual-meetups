@@ -338,6 +338,10 @@ describe('WebSocket Signaling Handler — Question Queue', () => {
   });
 
   describe('answerQuestion', () => {
+    beforeEach(() => {
+      mockSend.mockResolvedValueOnce({ Item: { role: 'presenter', eventId: 'evt_abc123' } });
+    });
+
     it('updates question status to answered and broadcasts QUESTION_ANSWERED', async () => {
       mockSend.mockResolvedValueOnce({}); // UpdateCommand
 
@@ -440,7 +444,7 @@ describe('WebSocket Signaling Handler — Question Queue', () => {
       const result = await handler(event);
       expect(result.statusCode).toBe(400);
       expect(result.body).toMatch(/2000 characters/);
-      expect(mockSend).not.toHaveBeenCalled();
+      expect(mockSend.mock.calls.map(([c]) => c.type)).toEqual(['Get']); // the role check only
     });
 
     it('returns 500 when DynamoDB update fails', async () => {
@@ -566,6 +570,10 @@ describe('WebSocket Signaling Handler — Question Queue', () => {
   });
 
   describe('getQuestionQueue pagination (issue #66)', () => {
+    beforeEach(() => {
+      mockSend.mockResolvedValueOnce({ Item: { role: 'presenter', eventId: 'evt_abc123' } });
+    });
+
     it('paginates QUESTION# queries and accumulates across pages before sending', async () => {
       // Page 1: 1 queued + LastEvaluatedKey
       mockSend.mockResolvedValueOnce({

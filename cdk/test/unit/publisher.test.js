@@ -216,12 +216,26 @@ describe('Publisher Lambda - generateJekyllPost', () => {
     const post = generateJekyllPost(metadata, hlsUrl, captionPath);
     expect(post).toMatch(/^---\n/);
     expect(post).toContain('title: "AWS Lambda Deep Dive"');
-    expect(post).toContain('date: 2024-03-15T18:00:00Z');
+    expect(post).toContain('date: 2024-03-15T18:00:00.000Z');
     expect(post).toContain('description: "Learn advanced Lambda patterns"');
     expect(post).toContain(`hls_url: "${hlsUrl}"`);
     expect(post).toContain(`caption_url: "${captionPath}"`);
     expect(post).toContain('duration: 5400');
     expect(post).toContain('layout: recording');
+  });
+
+  it('keeps text from an event from becoming settings, links or template code', () => {
+    const post = generateJekyllPost({
+      ...metadata,
+      title: 'Trick\\',
+      description: '[click](javascript:alert(1)) {{ site.secret }}',
+      scheduledStart: 'Jan 1 2030 00:00 (\npermalink: /index.html\n)',
+    }, hlsUrl, captionPath);
+    const body = post.slice(post.indexOf('\n---\n') + 5);
+    expect(post).not.toMatch(/^permalink:/m);
+    expect(post).toContain('title: "Trick\\\\"');
+    expect(body).not.toContain('[click]');
+    expect(body).not.toContain('{{');
   });
 
   it('includes HLS player script', () => {

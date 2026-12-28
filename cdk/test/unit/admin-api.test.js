@@ -101,8 +101,8 @@ describe('admin-api authz gate (#93)', () => {
         method: 'POST', path: '/admin/disable', body: { username: 'victim' }, claims: ORG,
       }));
       expect(res.statusCode).toBe(200);
-      expect(mockSend).toHaveBeenCalledTimes(1);
-      expect(mockSend.mock.calls[0][0]).toMatchObject({
+      expect(mockSend.mock.calls.map(([c]) => c.type)).toEqual(['Get', 'Disable']);
+      expect(mockSend.mock.calls[1][0]).toMatchObject({
         type: 'Disable',
         params: { UserPoolId: 'us-east-1_TEST', Username: 'victim' },
       });
@@ -113,7 +113,16 @@ describe('admin-api authz gate (#93)', () => {
         method: 'POST', path: '/admin/enable', body: { username: 'victim' }, claims: ORG,
       }));
       expect(res.statusCode).toBe(200);
-      expect(mockSend.mock.calls[0][0].type).toBe('Enable');
+      expect(mockSend.mock.calls[1][0].type).toBe('Enable');
+    });
+
+    test.each(['disable', 'enable'])('an organizer account cannot be changed here (%s)', async (action) => {
+      mockSend.mockResolvedValueOnce({ UserAttributes: [{ Name: 'custom:role', Value: 'organizer' }] });
+      const res = await handler(restEvent({
+        method: 'POST', path: `/admin/${action}`, body: { username: 'other-organizer' }, claims: ORG,
+      }));
+      expect(res.statusCode).toBe(403);
+      expect(mockSend.mock.calls.map(([c]) => c.type)).toEqual(['Get']);
     });
 
     test('organizer reads status → 200', async () => {

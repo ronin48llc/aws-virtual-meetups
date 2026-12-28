@@ -70,10 +70,22 @@ function checkOrganizer(event) {
   return null;
 }
 
+/**
+ * Organizer accounts can only be switched off or on in the AWS console, so
+ * one organizer can't lock out another, or undo being switched off.
+ */
+async function isOrganizerAccount(username) {
+  const user = await cognitoClient.send(new AdminGetUserCommand({ UserPoolId: USER_POOL_ID, Username: username }));
+  return ((user && user.UserAttributes) || []).some((a) => a.Name === 'custom:role' && a.Value === 'organizer');
+}
+
 async function disableUser(body) {
   const { username } = body;
   if (!username) {
     return response(400, { message: 'username is required' });
+  }
+  if (await isOrganizerAccount(username)) {
+    return response(403, { message: 'Organizer accounts can only be changed in the AWS console' });
   }
 
   await cognitoClient.send(new AdminDisableUserCommand({
@@ -88,6 +100,9 @@ async function enableUser(body) {
   const { username } = body;
   if (!username) {
     return response(400, { message: 'username is required' });
+  }
+  if (await isOrganizerAccount(username)) {
+    return response(403, { message: 'Organizer accounts can only be changed in the AWS console' });
   }
 
   await cognitoClient.send(new AdminEnableUserCommand({

@@ -128,6 +128,8 @@ async function createEvent(event) {
   if (!isValidDate(data.scheduledStart)) {
     return badRequest('scheduledStart must be a valid ISO 8601 date');
   }
+  // Store one format: a date can parse and still carry extra text.
+  data.scheduledStart = new Date(data.scheduledStart).toISOString();
 
   if (!isFutureDate(data.scheduledStart)) {
     return badRequest('scheduledStart must be in the future');
@@ -669,6 +671,7 @@ async function updateEvent(event, eventId) {
     if (!isValidDate(data.scheduledStart)) {
       return badRequest('scheduledStart must be a valid ISO 8601 date');
     }
+    data.scheduledStart = new Date(data.scheduledStart).toISOString();
     if (!isFutureDate(data.scheduledStart)) {
       return badRequest('scheduledStart must be in the future');
     }

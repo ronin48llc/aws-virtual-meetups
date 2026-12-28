@@ -515,6 +515,10 @@ describe('WebSocket Signaling Handler — Hand Raising', () => {
   });
 
   describe('getHandsList pagination (issue #66)', () => {
+    beforeEach(() => {
+      mockSend.mockResolvedValueOnce({ Item: { role: 'presenter', eventId: 'evt_abc123' } });
+    });
+
     it('paginates HAND# queries and accumulates across pages before sending', async () => {
       // Page 1: 2 hands + LastEvaluatedKey
       mockSend.mockResolvedValueOnce({

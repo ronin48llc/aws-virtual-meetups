@@ -43,12 +43,14 @@ function buildEvent({ method, resource, body, pathParameters, queryStringParamet
 const validClaims = {
   sub: 'user-123',
   email: 'user@example.com',
+  email_verified: 'true',
   'custom:displayName': 'Test User',
 };
 
 const ownerClaims = {
   sub: 'owner-456',
   email: 'owner@example.com',
+  email_verified: 'true',
   'custom:displayName': 'Event Owner',
 };
 
@@ -148,6 +150,19 @@ describe('Sign-Up Lambda handler', () => {
 
       const result = await handler(event);
       expect(result.statusCode).toBe(404);
+    });
+
+    it('refuses an account whose email is not confirmed, and sends nothing', async () => {
+      mockSend.mockResolvedValueOnce({ Item: { PK: 'EVENT#evt_abc123', SK: 'METADATA', eventId: 'evt_abc123' } });
+      const result = await handler(buildEvent({
+        method: 'POST',
+        resource: '/events/{id}/signup',
+        pathParameters: { id: 'evt_abc123' },
+        body: { displayName: 'Test User' },
+        claims: { ...validClaims, email_verified: 'false' },
+      }));
+      expect(result.statusCode).toBe(403);
+      expect(mockSend).toHaveBeenCalledTimes(1);
     });
 
     it('returns 400 when required fields are missing', async () => {

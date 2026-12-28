@@ -112,12 +112,12 @@ describe('WebSocket Signaling Handler — Kick and Ban (Abuse Management)', () =
         Item: {
           PK: 'EVENT#evt_abc123',
           SK: 'METADATA',
-          ivsStageArn: 'arn:aws:ivs:us-east-1:123456789:stage/abc',
-          ivsChatRoomArn: 'arn:aws:ivschat:us-east-1:123456789:room/xyz',
+          stageArn: 'arn:aws:ivs:us-east-1:123456789:stage/abc',
+          chatRoomArn: 'arn:aws:ivschat:us-east-1:123456789:room/xyz',
         },
       });
-      // DeleteCommand for connection
-      mockSend.mockResolvedValueOnce({});
+      // The video passes this person was given
+      mockSend.mockResolvedValueOnce({ Items: [{ SK: 'STAGETOKEN#user_bad#part-1', participantId: 'part-1' }] });
 
       const event = buildEvent({
         action: 'kickUser',
@@ -132,7 +132,7 @@ describe('WebSocket Signaling Handler — Kick and Ban (Abuse Management)', () =
       // Verify IVS Stage disconnect
       expect(DisconnectParticipantCommand).toHaveBeenCalledWith({
         stageArn: 'arn:aws:ivs:us-east-1:123456789:stage/abc',
-        participantId: 'user_bad',
+        participantId: 'part-1',
         reason: 'Disruptive behavior',
       });
       expect(mockIvsRealTimeSend).toHaveBeenCalled();

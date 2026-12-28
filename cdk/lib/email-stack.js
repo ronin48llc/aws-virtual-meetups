@@ -67,8 +67,9 @@ class EmailStack extends Stack {
     const emailSenderFn = new lambda.Function(this, 'EmailSenderFunction', {
       functionName: withEnv(this, 'VirtualMeetup-EmailSender'),
       runtime: lambda.Runtime.NODEJS_20_X,
-      handler: 'index.handler',
-      code: lambda.Code.fromAsset(path.join(__dirname, '../lambda/email-sender')),
+      handler: 'email-sender/index.handler',
+      // The whole folder, as in api-stack: this function uses ../shared.
+      code: lambda.Code.fromAsset(path.join(__dirname, '../lambda')),
       timeout: Duration.seconds(60),
       memorySize: 256,
       logRetention: logs.RetentionDays.ONE_MONTH,

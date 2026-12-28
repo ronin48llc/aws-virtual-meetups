@@ -63,11 +63,11 @@
 
 - **Mute audio** — Remotely mute a participant's microphone
 - **Restrict chat** — Prevent a specific user from sending group messages
-- **Kick** — Remove a user from the live session (can rejoin)
+- **Kick** — Remove a user from the live session (can rejoin). Their video, chat and connection are ended on the server
 - **Ban** — Permanently remove a user (cannot rejoin the session)
 - **Unban** — Presenter dashboard "Bans" tab lists banned users and lifts bans
 - **Ban system** — Banned users stored in DynamoDB; checked on connection and token generation
-- **Admin API** — Disable/enable Cognito user accounts for platform-level bans (`POST /admin/users/disable|enable`, `GET /admin/users/{username}/status`; requires the organizer role)
+- **Admin API** — Disable/enable Cognito user accounts for platform-level bans (`POST /admin/users/disable|enable`, `GET /admin/users/{username}/status`; requires the organizer role; organizer accounts can only be changed in the AWS console)
 
 ## Live Captions
 
