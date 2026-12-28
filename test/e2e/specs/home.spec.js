@@ -11,6 +11,8 @@ const pastEvent = (id, title, scheduledStart, description = '') =>
 const titles = (page) => page.locator('#sessions-list .session__title');
 const topOf = (page, selector) =>
   page.locator(selector).evaluate((el) => Math.round(el.getBoundingClientRect().top));
+const navHeight = (page) =>
+  page.locator('.nav').evaluate((el) => Math.round(el.getBoundingClientRect().height));
 
 test.describe('Home / session list', () => {
   test('renders the hero, the hosting section and the volunteer footer', async ({ page }) => {
@@ -34,7 +36,8 @@ test.describe('Home / session list', () => {
       'IAM Foundations', 'Past Summit', 'Older Summit',
     ]);
     await expect(page.locator('.session').nth(0)).toContainText('Live now');
-    await expect(page.locator('.session').nth(1).locator('.session__status')).toContainText(/day.*[AP]M/);
+    await expect(page.locator('.session').nth(1).locator('.session__status')).toHaveText('Upcoming');
+    await expect(page.locator('.session').nth(1).locator('.session__time')).toHaveText(/day.* [AP]M .*, 1h$/);
     await expect(page.locator('.session').nth(5).locator('.session__status')).toHaveCount(0);
   });
 
@@ -105,7 +108,65 @@ test.describe('Home / session list', () => {
     await expect(summaries.nth(0)).toHaveText('First one ends here.Second runs on. Third one fits.');
     await expect(summaries.nth(1)).toHaveText(/word…$/);
     await expect(summaries.nth(2)).toHaveText('<b>bold</b>');
-    await expect(page.locator('#sessions-list img')).toHaveCount(0);
+    await expect(page.locator('.landing img')).toHaveCount(0);
+  });
+
+  test('search covers titles and full descriptions, in every phase and in Popular', async ({ page }) => {
+    const long = 'Opening line that fills the row. '.repeat(8) + 'Mentions Kinesis near the end.';
+    await installMocks(page, {
+      pageSize: 10,
+      events: [...homeEvents, pastEvent('evt-k', 'Streaming', hoursAgo(300), long)],
+    });
+    await page.goto('/');
+    await expect(titles(page)).toHaveCount(7);
+    const search = page.getByRole('searchbox', { name: 'Search sessions' });
+
+    await search.fill('LAMBDA');
+    await expect(titles(page)).toHaveText(['Lambda Patterns']);
+    await expect(page.locator('#popular-list .session__title')).toHaveText(['Lambda Patterns']);
+
+    await search.fill('kinesis');
+    await expect(titles(page)).toHaveText(['Streaming']);
+
+    await search.fill('<b>nope</b>');
+    await expect(titles(page)).toHaveCount(0);
+    await expect(page.locator('#sessions-note')).toHaveText('No sessions match “<b>nope</b>”.');
+    await expect(page.locator('#popular')).toBeHidden();
+
+    await search.fill('');
+    await expect(titles(page)).toHaveCount(7);
+    await expect(page.locator('#sessions-note')).toBeHidden();
+  });
+
+  test('a search with no match says when older sessions are still unloaded', async ({ page }) => {
+    await installMocks(page, { events: homeEvents, pageSize: 3 });
+    await page.goto('/');
+    await expect(titles(page)).toHaveCount(3);
+    await page.getByRole('searchbox').fill('summit');
+    await expect(page.locator('#sessions-note')).toContainText('Load more to search older ones');
+    await page.getByRole('button', { name: 'Load more' }).click();
+    await expect(titles(page)).toHaveText(['Past Summit']);
+  });
+
+  test('Popular lists the three sessions with the most sign-ups', async ({ page }) => {
+    await installMocks(page, { events: homeEvents, pageSize: 10 });
+    await page.goto('/');
+    await expect(page.locator('#popular-list .session__title')).toHaveText(['Past Summit', 'Live Keynote', 'IAM Foundations']);
+  });
+
+  test('organizers get a Create event button, members do not', async ({ page, browser }) => {
+    await installMocks(page, { events: homeEvents });
+    await seedAuth(page, { role: 'organizer' });
+    await page.goto('/');
+    await expect(page.getByRole('link', { name: 'Create event' })).toHaveAttribute('href', '#/manage');
+
+    const member = await browser.newPage();
+    await installMocks(member, { events: homeEvents });
+    await seedAuth(member, { role: 'member' });
+    await member.goto('/');
+    await expect(titles(member).first()).toBeVisible();
+    await expect(member.getByRole('link', { name: 'Create event' })).toHaveCount(0);
+    await member.close();
   });
 
   test('"Load more" fetches the next page and then disappears', async ({ page }) => {
@@ -145,17 +206,30 @@ test.describe('Home / section links', () => {
     const nav = page.getByRole('navigation');
 
     await nav.getByRole('link', { name: 'Sessions' }).click();
-    await expect.poll(() => topOf(page, '#sessions')).toBe(0);
+    await expect.poll(() => topOf(page, '#sessions')).toBe(await navHeight(page));
 
     // Same link again after scrolling away: the hash doesn't change.
     await page.evaluate(() => window.scrollTo(0, 0));
     await nav.getByRole('link', { name: 'Sessions' }).click();
-    await expect.poll(() => topOf(page, '#sessions')).toBe(0);
+    await expect.poll(() => topOf(page, '#sessions')).toBe(await navHeight(page));
 
     await page.evaluate(() => window.scrollTo(0, 0));
     await nav.getByRole('link', { name: 'AWS Virtual Meetups' }).click();
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
     await expect(page.locator('.landing')).toHaveAttribute('data-kept', 'yes');
+  });
+
+  test('the nav stays pinned on desktop and scrolls away on phones', async ({ page }) => {
+    await page.goto('/');
+    await expect(titles(page)).toHaveCount(6);
+    await page.evaluate(() => window.scrollTo(0, 900));
+    await expect.poll(() => topOf(page, '.nav')).toBe(0);
+
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.evaluate(() => window.scrollTo(0, 900));
+    await expect.poll(() => topOf(page, '.nav')).toBeLessThan(-100);
+    await page.getByRole('link', { name: 'Sessions', exact: true }).evaluate((el) => el.click());
+    await expect.poll(() => topOf(page, '#sessions')).toBe(0);
   });
 
   test('a section address opened directly lands on the section after the list loads', async ({ page }) => {
@@ -168,7 +242,7 @@ test.describe('Home / section links', () => {
     await page.goto('/#/events/' + scheduledEvent.eventId);
     await page.getByRole('navigation').getByRole('link', { name: 'Sessions' }).click();
     await expect(titles(page)).toHaveCount(6);
-    await expect.poll(() => topOf(page, '#sessions')).toBe(0);
+    await expect.poll(() => topOf(page, '#sessions')).toBe(await navHeight(page));
 
     await titles(page).last().getByRole('link').click();
     await expect(page.locator('.landing')).toHaveCount(0);

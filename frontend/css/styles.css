@@ -171,6 +171,21 @@ h4 { font-size: var(--font-size-lg); }
   align-items: center;
   font-size: 17px;
   line-height: 1.55;
+  z-index: 100;
+}
+
+/* Pinned while scrolling. Not on phones, where the wrapped links would
+   cover too much of the screen. */
+@media (min-width: 769px) {
+  .nav {
+    position: sticky;
+    top: 0;
+    box-shadow: 0 1px 0 var(--tile-gray);
+  }
+
+  .landing section {
+    scroll-margin-top: var(--nav-height);
+  }
 }
 
 .nav__brand {
@@ -216,7 +231,8 @@ h4 { font-size: var(--font-size-lg); }
 .nav a:focus-visible,
 .nav button:focus-visible,
 .landing a:focus-visible,
-.landing button:focus-visible {
+.landing button:focus-visible,
+.landing input:focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 3px;
 }
@@ -531,6 +547,16 @@ h4 { font-size: var(--font-size-lg); }
   align-items: flex-start;
 }
 
+.hero__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.hero__actions .btn--accent {
+  padding: 15px 26px;
+}
+
 .hero__lead {
   font-size: 20px;
   max-width: 500px;
@@ -598,7 +624,7 @@ h4 { font-size: var(--font-size-lg); }
   gap: 16px 48px;
   align-items: flex-end;
   justify-content: space-between;
-  margin-bottom: 40px;
+  margin-bottom: 28px;
 }
 
 .sessions__head p {
@@ -609,6 +635,23 @@ h4 { font-size: var(--font-size-lg); }
   color: var(--ink);
   font-weight: 600;
   text-decoration: underline;
+}
+
+.sessions__search {
+  display: block;
+  width: 100%;
+  max-width: 440px;
+  margin-bottom: 40px;
+  padding: 12px 16px;
+  border: 1px solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+
+.sessions__search::placeholder {
+  color: var(--color-text-muted);
 }
 
 .sessions__more {
@@ -673,17 +716,47 @@ h4 { font-size: var(--font-size-lg); }
   max-width: 640px;
 }
 
+.session__time {
+  margin-top: 8px;
+  font-size: 15px;
+  font-weight: 500;
+}
+
 .session__status {
   display: inline-block;
   margin-bottom: 8px;
+  padding: 2px 10px;
+  border-radius: var(--radius);
+  background: var(--tile-gray);
   font-size: 15px;
   font-weight: 700;
 }
 
 .session__status--live {
   background: var(--accent);
-  padding: 2px 10px;
-  border-radius: var(--radius);
+}
+
+.popular {
+  background: var(--page);
+  padding: var(--section) var(--gutter);
+}
+
+.popular__list {
+  margin-top: 40px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 40px;
+}
+
+.popular__item {
+  border-top: 1px solid var(--line);
+  padding-top: 20px;
+}
+
+.popular__date {
+  margin-bottom: 6px;
+  font-size: 15px;
+  font-weight: 500;
 }
 
 .host {

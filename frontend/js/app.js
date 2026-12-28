@@ -168,6 +168,17 @@ const App = (() => {
     updateAuthUI();
   }
 
+  function isOrganizer() {
+    const user = Auth.isAuthenticated() && Auth.getCurrentUser();
+    if (!user || !user.idToken) return false;
+    try {
+      const claims = JSON.parse(atob(user.idToken.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+      return claims['custom:role'] === 'organizer';
+    } catch (e) {
+      return false;
+    }
+  }
+
   /**
    * Update the auth section in the nav bar.
    */
@@ -178,17 +189,7 @@ const App = (() => {
     // Show/hide Manage Events nav link based on role
     const manageLink = document.querySelector('[data-route="/manage"]');
     if (manageLink) {
-      var isOrganizer = false;
-      if (Auth.isAuthenticated()) {
-        var user = Auth.getCurrentUser();
-        if (user && user.idToken) {
-          try {
-            var payload = JSON.parse(atob(user.idToken.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
-            isOrganizer = payload['custom:role'] === 'organizer';
-          } catch (e) {}
-        }
-      }
-      manageLink.hidden = !isOrganizer;
+      manageLink.hidden = !isOrganizer();
     }
 
     if (Auth.isAuthenticated()) {
@@ -404,7 +405,10 @@ const App = (() => {
           <div class="hero__copy">
             <h1 class="hero__title">A user group you can attend from the couch</h1>
             <p class="hero__lead">Live sessions hosted by AWS user groups. Real demos, open questions, and no one scans your badge.</p>
-            <a class="btn btn--dark" href="#/sessions">See the sessions</a>
+            <div class="hero__actions">
+              <a class="btn btn--dark" href="#/sessions">See the sessions</a>
+              ${isOrganizer() ? '<a class="btn btn--accent" href="#/manage">Create event</a>' : ''}
+            </div>
           </div>
           <div class="call" role="img" aria-label="A video call grid with one presenter and several attendees">
             <div class="call__stage">
@@ -422,8 +426,14 @@ const App = (() => {
             <h2 id="sessions-title">Sessions</h2>
             <p id="sessions-note" role="status">Loading sessions…</p>
           </div>
+          <input type="search" class="sessions__search" id="session-search" placeholder="Search sessions" aria-label="Search sessions">
           <ul class="sessions__list" id="sessions-list"></ul>
           <button type="button" class="btn btn--dark sessions__more" id="sessions-load-more" hidden>Load more</button>
+        </section>
+
+        <section class="popular" id="popular" aria-labelledby="popular-title" hidden>
+          <h2 id="popular-title">Popular sessions</h2>
+          <ul class="popular__list" id="popular-list"></ul>
         </section>
 
         <section class="host" id="host" tabindex="-1" aria-labelledby="host-title">
@@ -485,6 +495,23 @@ const App = (() => {
     });
   }
 
+  function sessionUrl(evt) {
+    return '#/events/' + encodeURIComponent(evt.eventId || evt.id);
+  }
+
+  /**
+   * "Thursday, 5:00 PM EST, 1h 30m", leaving out whatever isn't known.
+   */
+  function sessionTime(evt) {
+    const parts = [];
+    if (evt.scheduledStart) {
+      parts.push(new Date(evt.scheduledStart).toLocaleString('en-US',
+        { weekday: 'long', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }));
+    }
+    if (evt.durationMinutes) parts.push(formatDurationMinutes(evt.durationMinutes));
+    return parts.join(', ');
+  }
+
   function renderSession(evt, showYear) {
     const start = evt.scheduledStart ? new Date(evt.scheduledStart) : null;
     const phase = sessionPhase(evt);
@@ -500,9 +527,8 @@ const App = (() => {
     let status = '';
     if (phase === 'live') {
       status = `<p class="session__status session__status--live">${evt.status === 'live' ? 'Live now' : 'Starting soon'}</p>`;
-    } else if (phase === 'upcoming' && start) {
-      const when = start.toLocaleString('en-US', { weekday: 'long', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
-      status = `<p class="session__status">${escapeHtml(when)}</p>`;
+    } else if (phase === 'upcoming') {
+      status = '<p class="session__status">Upcoming</p>';
     }
 
     return `
@@ -510,42 +536,85 @@ const App = (() => {
         <span class="session__date">${date}</span>
         <div class="session__body">
           ${status}
-          <h3 class="session__title"><a href="#/events/${encodeURIComponent(evt.eventId || evt.id)}">${escapeHtml(evt.title || 'Untitled')}</a></h3>
+          <h3 class="session__title"><a href="${sessionUrl(evt)}">${escapeHtml(evt.title || 'Untitled')}</a></h3>
           <p class="session__summary">${escapeHtml(summarize(evt.description))}</p>
+          <p class="session__time">${escapeHtml(sessionTime(evt))}</p>
         </div>
       </li>`;
   }
 
   /**
-   * Fill the landing page's session list from GET /events. The endpoint is
-   * paged, newest first, so "Load more" brings in older sessions.
+   * The three sessions with the most sign-ups. GET /events doesn't return
+   * signupCount yet; until it does they all tie, which leaves the API's
+   * order: newest first.
+   */
+  function popularSessions(events) {
+    return events.slice().sort((a, b) => (b.signupCount || 0) - (a.signupCount || 0)).slice(0, 3);
+  }
+
+  function renderPopularSession(evt) {
+    const date = evt.scheduledStart
+      ? new Date(evt.scheduledStart).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
+      : 'Date TBD';
+    return `
+      <li class="popular__item">
+        <p class="popular__date">${escapeHtml(date)}</p>
+        <h3 class="session__title"><a href="${sessionUrl(evt)}">${escapeHtml(evt.title || 'Untitled')}</a></h3>
+        <p>${escapeHtml(summarize(evt.description, 140))}</p>
+      </li>`;
+  }
+
+  function matchesSearch(evt, term) {
+    return !term || `${evt.title || ''} ${evt.description || ''}`.toLowerCase().includes(term);
+  }
+
+  /**
+   * Fill the landing page's session lists from GET /events. The endpoint is
+   * paged, newest first, so "Load more" brings in older sessions. Search
+   * covers the sessions loaded so far.
    */
   async function loadSessions() {
     const list = document.getElementById('sessions-list');
     const note = document.getElementById('sessions-note');
     const more = document.getElementById('sessions-load-more');
+    const search = document.getElementById('session-search');
+    const popular = document.getElementById('popular');
     if (!list) return;
 
     let events = [];
     let cursor = null;
+
+    function renderLists() {
+      const term = search.value.trim().toLowerCase();
+      const found = events.filter((e) => matchesSearch(e, term));
+
+      const years = new Set(events.filter((e) => e.scheduledStart).map((e) => new Date(e.scheduledStart).getFullYear()));
+      years.add(new Date().getFullYear());
+      list.innerHTML = sortSessions(found).map((e) => renderSession(e, years.size > 1)).join('');
+      more.hidden = !cursor;
+
+      popular.hidden = found.length === 0;
+      document.getElementById('popular-list').innerHTML = popularSessions(found).map(renderPopularSession).join('');
+
+      if (term && found.length === 0) {
+        note.hidden = false;
+        note.textContent = `No sessions match “${search.value.trim()}”.` + (cursor ? ' Load more to search older ones.' : '');
+        return;
+      }
+      note.hidden = events.some((e) => sessionPhase(e) !== 'past');
+      note.innerHTML = Auth.isAuthenticated()
+        ? 'Nothing is on the calendar right now. Check back for the next one.'
+        : 'Nothing is on the calendar right now. <button type="button" class="sessions__signup" data-action="show-auth-modal" data-mode="signup">Sign up</button> and check back for the next one.';
+    }
 
     async function loadPage() {
       const query = cursor ? '?cursor=' + encodeURIComponent(cursor) : '';
       const res = await fetch((window.API_BASE_URL || '/api') + '/events' + query);
       if (!res.ok) throw new Error('Failed to load sessions');
       const data = await res.json();
-      events = sortSessions(events.concat(data.events || []));
+      events = events.concat(data.events || []);
       cursor = data.nextCursor;
-
-      const years = new Set(events.filter((e) => e.scheduledStart).map((e) => new Date(e.scheduledStart).getFullYear()));
-      years.add(new Date().getFullYear());
-      list.innerHTML = events.map((e) => renderSession(e, years.size > 1)).join('');
-      more.hidden = !cursor;
-
-      note.hidden = events.some((e) => sessionPhase(e) !== 'past');
-      note.innerHTML = Auth.isAuthenticated()
-        ? 'Nothing is on the calendar right now. Check back for the next one.'
-        : 'Nothing is on the calendar right now. <button type="button" class="sessions__signup" data-action="show-auth-modal" data-mode="signup">Sign up</button> and check back for the next one.';
+      renderLists();
     }
 
     more.addEventListener('click', async () => {
@@ -566,6 +635,7 @@ const App = (() => {
       note.textContent = 'The sessions didn’t load. Refresh the page to try again.';
       return;
     }
+    search.addEventListener('input', renderLists);
 
     // The list just pushed the sections below it down the page.
     if (HOME_SECTIONS[getCurrentPath()]) scrollToRoute(getCurrentPath());
