@@ -622,7 +622,7 @@ test.describe('Event lifecycle — presenter / attendee / anonymous', () => {
     );
     await presenter.page.waitForFunction(() => {
       const b = document.getElementById('btn-global-mute-audio');
-      return b && b.textContent.indexOf('Unmute All Audio') !== -1;
+      return b && b.textContent.indexOf('Unmute all audio') !== -1;
     }, { timeout: 15000 });
 
     // (c) Group announcement — sendGroupMessage (sender identity derived
@@ -653,7 +653,7 @@ test.describe('Event lifecycle — presenter / attendee / anonymous', () => {
     await presenter.page.locator('#btn-global-mute-audio').dispatchEvent('click');
     await presenter.page.waitForFunction(() => {
       const b = document.getElementById('btn-global-mute-audio');
-      return b && b.textContent.indexOf('Unmute All Audio') === -1;
+      return b && b.textContent.indexOf('Unmute all audio') === -1;
     }, { timeout: 15000 });
 
     // Re-enable questions. There is no unrestrict wire action — the

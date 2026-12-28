@@ -69,9 +69,6 @@ const LiveSession = (() => {
   let globalVideoMuteActive = false;
 
   // --- Constants ---
-  const SQUID_INK = '#232F3E';
-  const DARK_BG = '#161E2D';
-  const AWS_ORANGE = '#FF9900';
   const CAPTION_LANGUAGES = [
     { code: 'en', label: 'English' },
     { code: 'es', label: 'Spanish' },
@@ -121,7 +118,6 @@ const LiveSession = (() => {
     currentUserEmail = config.email || '';
     eventStatus = config.eventStatus || 'live';
 
-    applyDarkTheme();
     renderUI();
     initCaptionLanguage();
     connectWebSocket(config.wsUrl);
@@ -192,83 +188,54 @@ const LiveSession = (() => {
     // Build the picker overlay
     var overlay = document.createElement('div');
     overlay.id = 'device-picker-overlay';
-    overlay.style.cssText = 'position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.7); z-index: 2000; display: flex; align-items: center; justify-content: center;';
+    overlay.className = 'modal-overlay modal-overlay--visible';
     overlay.setAttribute('role', 'dialog');
     overlay.setAttribute('aria-label', 'Device selection');
 
     var modal = document.createElement('div');
-    modal.style.cssText = 'background: ' + SQUID_INK + '; border-radius: 12px; padding: 24px 32px; min-width: 360px; max-width: 480px; color: #fff;';
+    modal.className = 'modal';
 
-    var title = document.createElement('h3');
-    title.textContent = 'Select Devices';
-    title.style.cssText = 'margin: 0 0 16px 0; font-size: 18px;';
+    var title = document.createElement('h2');
+    title.className = 'modal__title';
+    title.textContent = 'Select devices';
     modal.appendChild(title);
 
-    // Video device dropdown
-    var videoLabel = document.createElement('label');
-    videoLabel.textContent = 'Camera';
-    videoLabel.setAttribute('for', 'device-picker-video');
-    videoLabel.style.cssText = 'display: block; font-size: 13px; color: #8b949e; margin-bottom: 4px;';
-    modal.appendChild(videoLabel);
-
-    var videoSelect = document.createElement('select');
-    videoSelect.id = 'device-picker-video';
-    videoSelect.style.cssText = 'width: 100%; padding: 8px 12px; border-radius: 4px; border: 1px solid #30363d; background: #0d1117; color: #fff; font-size: 14px; margin-bottom: 16px;';
-    videoDevices.forEach(function(d) {
-      var opt = document.createElement('option');
-      opt.value = d.deviceId;
-      opt.textContent = d.label || ('Camera ' + (videoSelect.options.length + 1));
-      videoSelect.appendChild(opt);
-    });
-    modal.appendChild(videoSelect);
-
-    // Audio device dropdown
-    var audioLabel = document.createElement('label');
-    audioLabel.textContent = 'Microphone';
-    audioLabel.setAttribute('for', 'device-picker-audio');
-    audioLabel.style.cssText = 'display: block; font-size: 13px; color: #8b949e; margin-bottom: 4px;';
-    modal.appendChild(audioLabel);
-
-    var audioSelect = document.createElement('select');
-    audioSelect.id = 'device-picker-audio';
-    audioSelect.style.cssText = 'width: 100%; padding: 8px 12px; border-radius: 4px; border: 1px solid #30363d; background: #0d1117; color: #fff; font-size: 14px; margin-bottom: 16px;';
-    audioDevices.forEach(function(d) {
-      var opt = document.createElement('option');
-      opt.value = d.deviceId;
-      opt.textContent = d.label || ('Microphone ' + (audioSelect.options.length + 1));
-      audioSelect.appendChild(opt);
-    });
-    modal.appendChild(audioSelect);
-
-    // Speaker (audio output) device dropdown
-    var outputDevices = devices.filter(function(d) { return d.kind === 'audiooutput'; });
-    if (outputDevices.length > 0) {
-      var outputLabel = document.createElement('label');
-      outputLabel.textContent = 'Speaker';
-      outputLabel.setAttribute('for', 'device-picker-output');
-      outputLabel.style.cssText = 'display: block; font-size: 13px; color: #8b949e; margin-bottom: 4px;';
-      modal.appendChild(outputLabel);
-
-      var outputSelect = document.createElement('select');
-      outputSelect.id = 'device-picker-output';
-      outputSelect.style.cssText = 'width: 100%; padding: 8px 12px; border-radius: 4px; border: 1px solid #30363d; background: #0d1117; color: #fff; font-size: 14px; margin-bottom: 24px;';
-      outputDevices.forEach(function(d) {
+    function addDeviceMenu(id, label, options) {
+      var group = document.createElement('div');
+      group.className = 'form-group';
+      var labelEl = document.createElement('label');
+      labelEl.textContent = label;
+      labelEl.setAttribute('for', id);
+      var select = document.createElement('select');
+      select.id = id;
+      select.className = 'form-input';
+      options.forEach(function(d) {
         var opt = document.createElement('option');
         opt.value = d.deviceId;
-        opt.textContent = d.label || ('Speaker ' + (outputSelect.options.length + 1));
-        outputSelect.appendChild(opt);
+        opt.textContent = d.label || (label + ' ' + (select.options.length + 1));
+        select.appendChild(opt);
       });
-      modal.appendChild(outputSelect);
+      group.appendChild(labelEl);
+      group.appendChild(select);
+      modal.appendChild(group);
+      return select;
     }
+
+    var videoSelect = addDeviceMenu('device-picker-video', 'Camera', videoDevices);
+    var audioSelect = addDeviceMenu('device-picker-audio', 'Microphone', audioDevices);
+    var outputDevices = devices.filter(function(d) { return d.kind === 'audiooutput'; });
+    var outputSelect = outputDevices.length > 0
+      ? addDeviceMenu('device-picker-output', 'Speaker', outputDevices)
+      : null;
 
     // Start button
     var startBtn = document.createElement('button');
     startBtn.textContent = 'Start';
-    startBtn.style.cssText = 'width: 100%; padding: 10px 16px; border-radius: 4px; border: none; background: ' + AWS_ORANGE + '; color: #000; font-weight: 600; font-size: 14px; cursor: pointer;';
+    startBtn.className = 'btn btn--dark btn--block';
     startBtn.onclick = async function() {
       selectedVideoDeviceId = videoSelect.value || null;
       selectedAudioDeviceId = audioSelect.value || null;
-      selectedAudioOutputId = (typeof outputSelect !== 'undefined' && outputSelect) ? outputSelect.value || null : null;
+      selectedAudioOutputId = outputSelect ? outputSelect.value || null : null;
       // Apply speaker selection to all audio elements
       if (selectedAudioOutputId) {
         try {
@@ -306,19 +273,18 @@ const LiveSession = (() => {
     });
   }
 
+  // --- UI Rendering ---
+
   /**
-   * Apply dark theme (Squid Ink) to the live session container.
+   * Set the label beside the title: "Live", "Green room", "Ended".
    */
-  function applyDarkTheme() {
-    const container = document.getElementById('live-session-container');
-    if (container) {
-      container.style.backgroundColor = DARK_BG;
-      container.style.color = '#FFFFFF';
-      container.style.minHeight = '100vh';
-    }
+  function setStatus(text) {
+    var el = document.getElementById('live-session-state');
+    if (!el) return;
+    el.textContent = text;
+    el.classList.toggle('session__status--live', text !== 'Ended' && text !== 'Upcoming');
   }
 
-  // --- UI Rendering ---
 
   /**
    * Render the full live session UI based on user role.
@@ -327,93 +293,71 @@ const LiveSession = (() => {
   function renderPage(params) {
     eventId = params.id;
     return `
-      <div id="live-session-container" class="live-session" style="background-color: ${DARK_BG}; color: #fff; min-height: 100vh;">
-        <div class="live-session__header" style="padding: 16px 24px; display: flex; align-items: center; gap: 12px; background: ${SQUID_INK};">
-          <span class="badge badge--live" style="background: #e63946; color: #fff; padding: 4px 10px; border-radius: 4px; font-size: 12px; font-weight: 600;">● LIVE</span>
-          <h2 style="margin: 0; font-size: 18px; color: #fff;">Event: ${escapeHtml(params.id)}</h2>
-          <div id="countdown-timer" style="display: none; margin-left: 12px; padding: 4px 12px; border-radius: 4px; font-size: 14px; font-weight: 600; background: #21262d; color: #e6edf3; border: 1px solid #30363d;" aria-live="polite" aria-label="Time remaining"></div>
-          <div style="margin-left: auto;" id="live-session-attendee-count"></div>
+      <div id="live-session-container" class="room">
+        <div class="room__bar">
+          <span id="live-session-state" class="session__status session__status--live">Connecting</span>
+          <h1 id="live-session-title" class="room__title">Event: ${escapeHtml(params.id)}</h1>
+          <div id="countdown-timer" class="room__timer" style="display: none;" aria-live="polite" aria-label="Time remaining"></div>
+          <div id="live-session-attendee-count"></div>
         </div>
 
-        <div class="live-session__body" style="display: grid; grid-template-columns: 1fr 360px; gap: 16px; padding: 16px 24px; max-width: 1400px; margin: 0 auto;">
+        <div class="room__body">
           <!-- Main video area -->
-          <div class="live-session__main">
-            <div id="stage-video-container" style="background: #0d1117; border-radius: 8px; min-height: 480px; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center;">
-              <p id="stage-placeholder" style="color: #6e7681;">Connecting to stage...</p>
+          <div class="room__main">
+            <div id="stage-video-container" class="room__stage">
+              <div id="stage-placeholder" class="room__stage-note">Connecting to stage…</div>
             </div>
 
             <!-- Captions -->
-            <div id="caption-area" style="margin-top: 12px; background: rgba(0,0,0,0.7); border-radius: 8px; padding: 12px 16px; min-height: 48px;">
-              <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
-                <label for="caption-language-select" id="caption-language-label" style="font-size: 12px; color: #8b949e;">Captions</label>
-                <select id="caption-language-select" data-action="set-caption-language" style="background: ${SQUID_INK}; color: #fff; border: 1px solid #30363d; border-radius: 4px; padding: 2px 8px; font-size: 12px;">
+            <div id="caption-area" class="panel">
+              <div class="captions__head">
+                <label for="caption-language-select" id="caption-language-label">Captions</label>
+                <select id="caption-language-select" class="room__select" data-action="set-caption-language">
                   ${CAPTION_LANGUAGES.map(function(lang) { return '<option value="' + lang.code + '"' + (lang.code === 'en' ? ' selected' : '') + '>' + lang.label + '</option>'; }).join('')}
                 </select>
               </div>
-              <div id="caption-text" style="font-size: 14px; line-height: 1.5; color: #e6edf3;" aria-live="polite" aria-atomic="true"></div>
+              <div id="caption-text" class="captions__text" aria-live="polite" aria-atomic="true"></div>
             </div>
 
             <!-- A/V Publish Controls (presenter, co-presenter, or a
                  speak-granted attendee — anyone with a PUBLISH token) -->
-            <div id="publish-controls" style="display: none; margin-top: 12px; padding: 12px 16px; background: ${SQUID_INK}; border-radius: 8px;">
-              <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-                <button id="btn-screen-share" class="btn btn--control" data-action="toggle-screen-share" aria-label="Toggle screen share" style="padding: 8px 16px; border-radius: 4px; border: 1px solid #30363d; background: #21262d; color: #fff; cursor: pointer;">
-                  🖥️ Screen Share
-                </button>
-                <button id="btn-webcam" class="btn btn--control" data-action="toggle-webcam" aria-label="Toggle webcam" style="padding: 8px 16px; border-radius: 4px; border: 1px solid #30363d; background: #21262d; color: #fff; cursor: pointer;">
-                  📷 Webcam
-                </button>
-                <button id="btn-mic" class="btn btn--control" data-action="toggle-mic" aria-label="Toggle microphone" style="padding: 8px 16px; border-radius: 4px; border: 1px solid #30363d; background: #21262d; color: #fff; cursor: pointer;">
-                  🎤 Mic
-                </button>
-                <button id="btn-device-audio" class="btn btn--control" data-action="toggle-device-audio" aria-label="Toggle device audio" style="padding: 8px 16px; border-radius: 4px; border: 1px solid #30363d; background: #21262d; color: #fff; cursor: pointer;">
-                  🔊 Device Audio
-                </button>
+            <div id="publish-controls" class="panel" style="display: none;">
+              <div class="panel__row">
+                <button id="btn-screen-share" class="ctl" data-action="toggle-screen-share" aria-label="Toggle screen share">Screen share</button>
+                <button id="btn-webcam" class="ctl" data-action="toggle-webcam" aria-label="Toggle webcam">Webcam</button>
+                <button id="btn-mic" class="ctl" data-action="toggle-mic" aria-label="Toggle microphone">Mic</button>
+                <button id="btn-device-audio" class="ctl" data-action="toggle-device-audio" aria-label="Toggle device audio">Device audio</button>
               </div>
             </div>
 
             <!-- Presenter Controls (owner-only: extend / end session) -->
-            <div id="presenter-controls" style="display: none; margin-top: 12px; padding: 12px 16px; background: ${SQUID_INK}; border-radius: 8px;">
-              <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
-                <span style="align-self: center; font-size: 12px; color: #8b949e;">Extend:</span>
-                <button class="btn btn--control" data-action="extend-duration" data-minutes="15" aria-label="Extend event by 15 minutes" style="padding: 8px 12px; border-radius: 4px; border: 1px solid #30363d; background: #21262d; color: #fff; cursor: pointer;">+15m</button>
-                <button class="btn btn--control" data-action="extend-duration" data-minutes="30" aria-label="Extend event by 30 minutes" style="padding: 8px 12px; border-radius: 4px; border: 1px solid #30363d; background: #21262d; color: #fff; cursor: pointer;">+30m</button>
-                <button class="btn btn--control" data-action="extend-duration" data-minutes="60" aria-label="Extend event by 60 minutes" style="padding: 8px 12px; border-radius: 4px; border: 1px solid #30363d; background: #21262d; color: #fff; cursor: pointer;">+60m</button>
-                <button id="btn-end-session" class="btn btn--control" data-action="end-session" aria-label="End the session for everyone" style="padding: 8px 16px; border-radius: 4px; border: 1px solid #da3633; background: #da3633; color: #fff; cursor: pointer; margin-left: auto;">⏹ End Session</button>
+            <div id="presenter-controls" class="panel" style="display: none;">
+              <div class="panel__row">
+                <span>Extend</span>
+                <button class="ctl" data-action="extend-duration" data-minutes="15" aria-label="Extend event by 15 minutes">+15m</button>
+                <button class="ctl" data-action="extend-duration" data-minutes="30" aria-label="Extend event by 30 minutes">+30m</button>
+                <button class="ctl" data-action="extend-duration" data-minutes="60" aria-label="Extend event by 60 minutes">+60m</button>
+                <button id="btn-end-session" class="ctl ctl--danger ctl--end" data-action="end-session" aria-label="End the session for everyone">End session</button>
               </div>
             </div>
 
             <!-- Presenter Dashboard Panel (visible only for presenters) -->
-            <div id="presenter-dashboard" style="display: none; margin-top: 12px; background: ${SQUID_INK}; border-radius: 8px; overflow: hidden;">
-              <div id="dashboard-moderation-bar" style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 16px; border-bottom: 1px solid #30363d;">
-                <button id="btn-global-mute-audio" class="btn btn--control" data-action="toggle-global-mute-audio" aria-label="Mute audio for all attendees" style="padding: 8px 16px; border-radius: 4px; border: 1px solid #30363d; background: #21262d; color: #fff; cursor: pointer;">
-                  🔇 Mute All Audio
-                </button>
-                <button id="btn-global-mute-video" class="btn btn--control" data-action="toggle-global-mute-video" aria-label="Disable video for all attendees" style="padding: 8px 16px; border-radius: 4px; border: 1px solid #30363d; background: #21262d; color: #fff; cursor: pointer;">
-                  📷 Disable All Video
-                </button>
+            <div id="presenter-dashboard" class="panel dashboard" style="display: none;">
+              <div id="dashboard-moderation-bar" class="panel__row">
+                <button id="btn-global-mute-audio" class="ctl" data-action="toggle-global-mute-audio" aria-label="Mute audio for all attendees">Mute all audio</button>
+                <button id="btn-global-mute-video" class="ctl" data-action="toggle-global-mute-video" aria-label="Disable video for all attendees">Disable all video</button>
               </div>
-              <form id="dashboard-broadcast-form" data-action="send-group-broadcast" style="padding: 10px 16px; border-bottom: 1px solid #30363d;">
-                <div style="display: flex; gap: 8px;">
-                  <input type="text" id="dashboard-broadcast-input" placeholder="Message all attendees..." required style="flex: 1; padding: 8px 12px; border-radius: 4px; border: 1px solid #30363d; background: #0d1117; color: #fff; font-size: 13px;" aria-label="Message all attendees">
-                  <button type="submit" style="padding: 8px 16px; border-radius: 4px; border: none; background: ${AWS_ORANGE}; color: #000; font-weight: 600; cursor: pointer;">📣 Send</button>
-                </div>
+              <form id="dashboard-broadcast-form" class="inline-form" data-action="send-group-broadcast">
+                <input type="text" id="dashboard-broadcast-input" class="form-input" placeholder="Message all attendees…" required aria-label="Message all attendees">
+                <button type="submit" class="ctl ctl--on">Send</button>
               </form>
-              <div style="display: flex; border-bottom: 1px solid #30363d;">
-                <button id="dashboard-tab-attendees" data-action="switch-dashboard-tab" data-tab="attendees" style="flex: 1; padding: 10px 16px; border: none; background: ${AWS_ORANGE}; color: #000; font-weight: 600; font-size: 13px; cursor: pointer;">
-                  Attendees <span id="dashboard-count-attendees" style="margin-left: 4px; padding: 2px 6px; border-radius: 10px; background: rgba(0,0,0,0.2); font-size: 11px;">0</span>
-                </button>
-                <button id="dashboard-tab-questions" data-action="switch-dashboard-tab" data-tab="questions" style="flex: 1; padding: 10px 16px; border: none; background: #21262d; color: #8b949e; font-size: 13px; cursor: pointer;">
-                  Questions <span id="dashboard-count-questions" style="margin-left: 4px; padding: 2px 6px; border-radius: 10px; background: rgba(255,255,255,0.1); font-size: 11px;">0</span>
-                </button>
-                <button id="dashboard-tab-hands" data-action="switch-dashboard-tab" data-tab="hands" style="flex: 1; padding: 10px 16px; border: none; background: #21262d; color: #8b949e; font-size: 13px; cursor: pointer;">
-                  Hands <span id="dashboard-count-hands" style="margin-left: 4px; padding: 2px 6px; border-radius: 10px; background: rgba(255,255,255,0.1); font-size: 11px;">0</span>
-                </button>
-                <button id="dashboard-tab-bans" data-action="switch-dashboard-tab" data-tab="bans" style="flex: 1; padding: 10px 16px; border: none; background: #21262d; color: #8b949e; font-size: 13px; cursor: pointer;">
-                  Bans <span id="dashboard-count-bans" style="margin-left: 4px; padding: 2px 6px; border-radius: 10px; background: rgba(255,255,255,0.1); font-size: 11px;">0</span>
-                </button>
+              <div class="tabs">
+                <button id="dashboard-tab-attendees" class="tab tab--on" data-action="switch-dashboard-tab" data-tab="attendees">Attendees <span id="dashboard-count-attendees" class="tab__count">0</span></button>
+                <button id="dashboard-tab-questions" class="tab" data-action="switch-dashboard-tab" data-tab="questions">Questions <span id="dashboard-count-questions" class="tab__count">0</span></button>
+                <button id="dashboard-tab-hands" class="tab" data-action="switch-dashboard-tab" data-tab="hands">Hands <span id="dashboard-count-hands" class="tab__count">0</span></button>
+                <button id="dashboard-tab-bans" class="tab" data-action="switch-dashboard-tab" data-tab="bans">Bans <span id="dashboard-count-bans" class="tab__count">0</span></button>
               </div>
-              <div id="dashboard-content" style="padding: 12px 16px; max-height: 300px; overflow-y: auto;">
+              <div id="dashboard-content" class="dashboard__content" tabindex="0" role="region" aria-label="Dashboard">
                 <div id="dashboard-panel-attendees"></div>
                 <div id="dashboard-panel-questions" style="display: none;"></div>
                 <div id="dashboard-panel-hands" style="display: none;"></div>
@@ -422,46 +366,40 @@ const LiveSession = (() => {
             </div>
 
             <!-- Attendee Controls -->
-            <div id="attendee-controls" style="display: none; margin-top: 12px; padding: 12px 16px; background: ${SQUID_INK}; border-radius: 8px;">
-              <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
-                <button id="btn-hand-raise" class="btn btn--control" data-action="toggle-hand-raise" aria-label="Raise or lower hand" style="padding: 8px 16px; border-radius: 4px; border: 1px solid #30363d; background: #21262d; color: #fff; cursor: pointer;">
-                  ✋ Raise Hand
-                </button>
-                <button id="btn-show-question-form" data-action="toggle-question-form" style="padding: 8px 16px; border-radius: 4px; border: 1px solid #30363d; background: #21262d; color: #fff; cursor: pointer;">
-                  ❓ Ask Question
-                </button>
+            <div id="attendee-controls" class="panel" style="display: none;">
+              <div class="panel__row">
+                <button id="btn-hand-raise" class="ctl" data-action="toggle-hand-raise" aria-label="Raise or lower hand">Raise hand</button>
+                <button id="btn-show-question-form" class="ctl" data-action="toggle-question-form">Ask a question</button>
               </div>
               <!-- Question submission form -->
-              <div id="question-form-container" style="display: none; margin-top: 12px;">
-                <form id="question-form" data-action="submit-question">
-                  <div style="display: flex; gap: 8px;">
-                    <input type="text" id="question-input" placeholder="Type your question..." required style="flex: 1; padding: 8px 12px; border-radius: 4px; border: 1px solid #30363d; background: #0d1117; color: #fff; font-size: 14px;" aria-label="Question text">
-                    <button type="submit" style="padding: 8px 16px; border-radius: 4px; border: none; background: ${AWS_ORANGE}; color: #000; font-weight: 600; cursor: pointer;">Send</button>
-                  </div>
+              <div id="question-form-container" class="my-questions" style="display: none;">
+                <form id="question-form" class="inline-form" data-action="submit-question">
+                  <input type="text" id="question-input" class="form-input" placeholder="Type your question…" required aria-label="Question text">
+                  <button type="submit" class="ctl ctl--on">Send</button>
                 </form>
-                <p id="question-confirmation" style="display: none; margin-top: 8px; font-size: 12px; color: #7AA116;">✓ Question submitted</p>
+                <p id="question-confirmation" class="room__ok" role="status" style="display: none;">Question submitted</p>
               </div>
             </div>
           </div>
 
           <!-- Sidebar: Chat + Participants -->
-          <div class="live-session__sidebar" style="display: flex; flex-direction: column; gap: 12px;">
+          <div class="room__side">
             <!-- Chat Panel -->
-            <div id="chat-panel" style="flex: 1; background: ${SQUID_INK}; border-radius: 8px; display: flex; flex-direction: column; min-height: 400px;">
-              <div style="padding: 12px 16px; border-bottom: 1px solid #30363d; display: flex; gap: 8px;">
-                <button id="btn-chat-group" data-action="switch-chat-tab" data-tab="group" style="padding: 4px 12px; border-radius: 4px; border: 1px solid ${AWS_ORANGE}; background: ${AWS_ORANGE}; color: #000; font-size: 12px; font-weight: 600; cursor: pointer;">Group</button>
-                <button id="btn-chat-direct" data-action="switch-chat-tab" data-tab="direct" style="padding: 4px 12px; border-radius: 4px; border: 1px solid #30363d; background: transparent; color: #8b949e; font-size: 12px; cursor: pointer;">Direct</button>
+            <div id="chat-panel" class="chat">
+              <div class="chat__tabs">
+                <button id="btn-chat-group" class="ctl ctl--sm ctl--on" data-action="switch-chat-tab" data-tab="group">Group</button>
+                <button id="btn-chat-direct" class="ctl ctl--sm" data-action="switch-chat-tab" data-tab="direct">Direct</button>
               </div>
-              <div id="dm-recipient-selector" style="display: none; padding: 8px 16px; border-bottom: 1px solid #30363d;">
-                <select id="dm-recipient" style="width: 100%; padding: 6px 10px; border-radius: 4px; border: 1px solid #30363d; background: #0d1117; color: #fff; font-size: 12px;" aria-label="Direct message recipient">
-                  <option value="">Select recipient...</option>
+              <div id="dm-recipient-selector" class="chat__recipient" style="display: none;">
+                <select id="dm-recipient" class="room__select" aria-label="Direct message recipient">
+                  <option value="">Select recipient…</option>
                 </select>
               </div>
-              <div id="chat-messages" style="flex: 1; min-height: 0; overflow-y: auto; padding: 12px 16px; font-size: 13px; line-height: 1.6;" role="log" aria-live="polite" aria-label="Chat messages"></div>
-              <form id="chat-form" data-action="send-chat-message" style="padding: 12px 16px; border-top: 1px solid #30363d;">
-                <div style="display: flex; gap: 8px;">
-                  <input type="text" id="chat-input" placeholder="Type a message..." required style="flex: 1; padding: 8px 12px; border-radius: 4px; border: 1px solid #30363d; background: #0d1117; color: #fff; font-size: 13px;" aria-label="Chat message">
-                  <button type="submit" style="padding: 8px 12px; border-radius: 4px; border: none; background: ${AWS_ORANGE}; color: #000; font-weight: 600; cursor: pointer;" aria-label="Send message">→</button>
+              <div id="chat-messages" class="chat__messages" role="log" aria-live="polite" aria-label="Chat messages" tabindex="0"></div>
+              <form id="chat-form" class="chat__form" data-action="send-chat-message">
+                <div class="inline-form">
+                  <input type="text" id="chat-input" class="form-input" placeholder="Type a message…" required aria-label="Chat message">
+                  <button type="submit" class="ctl ctl--on">Send</button>
                 </div>
               </form>
             </div>
@@ -477,6 +415,7 @@ const LiveSession = (() => {
   function renderUI() {
     var isPresenter = userRole === 'presenter';
     var isCoPresenter = userRole === 'co-presenter';
+    setStatus('Live');
     // Anyone holding a PUBLISH token: the owner, a promoted co-presenter, or a
     // speak-granted attendee. This gates the A/V publish controls only — the
     // owner-only extend/end + dashboard stay presenter-gated below.
@@ -490,6 +429,7 @@ const LiveSession = (() => {
 
       // Show Green Room banner and Go Live button when in staging
       if (eventStatus === 'staging') {
+        setStatus('Green room');
         showGreenRoomBanner();
       }
     } else {
@@ -522,15 +462,11 @@ const LiveSession = (() => {
     var captionEl = document.getElementById('caption-text');
     if (captionEl) {
       if (userRole === 'presenter') {
-        captionEl.textContent = 'Click "Start Captions" to enable live transcription';
-        captionEl.style.fontStyle = 'italic';
-        captionEl.style.color = '#8b949e';
+        setCaptionNote('Click "Start captions" to enable live transcription');
         // Add Start Captions button for presenter
         addCaptionControlButton();
       } else {
-        captionEl.textContent = 'Waiting for presenter to enable captions...';
-        captionEl.style.fontStyle = 'italic';
-        captionEl.style.color = '#8b949e';
+        setCaptionNote('Waiting for presenter to enable captions…');
       }
     }
   }
@@ -544,9 +480,10 @@ const LiveSession = (() => {
 
     var banner = document.createElement('div');
     banner.id = 'green-room-banner';
-    banner.style.cssText = 'margin-bottom: 12px; padding: 16px 20px; background: #21262d; border: 2px solid ' + AWS_ORANGE + '; border-radius: 8px; text-align: center;';
-    banner.innerHTML = '<p style="margin: 0 0 12px 0; font-size: 14px; color: #e6edf3;">You\'re in the Green Room. Set up your devices, then click Go Live when ready.</p>' +
-      '<button id="btn-go-live" data-action="go-live" style="padding: 12px 32px; border-radius: 6px; border: none; background: #e63946; color: #fff; font-weight: 700; font-size: 16px; cursor: pointer;">🔴 Go Live</button>';
+    banner.className = 'panel panel--accent';
+    banner.innerHTML = '<div class="panel__row panel__row--spread">' +
+      '<p>You\'re in the green room. Set up your devices, then go live when ready.</p>' +
+      '<button id="btn-go-live" class="btn btn--dark" data-action="go-live">Go live</button></div>';
 
     controlsEl.parentNode.insertBefore(banner, controlsEl);
   }
@@ -560,7 +497,7 @@ const LiveSession = (() => {
     var btn = document.getElementById('btn-go-live');
     if (btn) {
       btn.disabled = true;
-      btn.textContent = 'Going live...';
+      btn.textContent = 'Going live…';
     }
 
     try {
@@ -582,12 +519,13 @@ const LiveSession = (() => {
 
       // Success — remove the green room banner
       eventStatus = 'live';
+      setStatus('Live');
       var banner = document.getElementById('green-room-banner');
       if (banner) banner.remove();
     } catch (err) {
       if (btn) {
         btn.disabled = false;
-        btn.textContent = '🔴 Go Live';
+        btn.textContent = 'Go live';
       }
       showNotification('Failed to go live: ' + (err.message || 'Unknown error'));
     }
@@ -663,7 +601,7 @@ const LiveSession = (() => {
     } catch (err) {
       if (btn) {
         btn.disabled = false;
-        btn.textContent = '⏹ End Session';
+        btn.textContent = 'End session';
       }
       showNotification('Failed to end session: ' + (err.message || 'Unknown error'));
     }
@@ -791,8 +729,8 @@ const LiveSession = (() => {
             if (!document.getElementById('program-badge')) {
               var badge = document.createElement('div');
               badge.id = 'program-badge';
-              badge.textContent = 'PROGRAM — attendees see this';
-              badge.style.cssText = 'position: absolute; top: 8px; left: 8px; z-index: 5; background: rgba(230,57,70,0.9); color: #fff; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 3px; letter-spacing: 0.5px;';
+              badge.className = 'room__program';
+              badge.textContent = 'Program: attendees see this';
               container.appendChild(badge);
             }
           }
@@ -873,7 +811,7 @@ const LiveSession = (() => {
         localStreams.deviceAudio = audioTrack;
       }
       isScreenSharing = true;
-      updateControlButton('btn-screen-share', '🖥️ Stop Share', true);
+      updateControlButton('btn-screen-share', 'Stop sharing', true);
       refreshStagePublish();
 
       if (localStreams.camera) {
@@ -901,7 +839,7 @@ const LiveSession = (() => {
       localStreams.screen = null;
     }
     isScreenSharing = false;
-    updateControlButton('btn-screen-share', '🖥️ Screen Share', false);
+    updateControlButton('btn-screen-share', 'Screen share', false);
     refreshStagePublish();
   }
 
@@ -921,7 +859,7 @@ const LiveSession = (() => {
       var stream = await navigator.mediaDevices.getUserMedia(constraints);
       localStreams.camera = stream.getVideoTracks()[0];
       isCameraEnabled = true;
-      updateControlButton('btn-webcam', '📷 Stop Cam', true);
+      updateControlButton('btn-webcam', 'Stop webcam', true);
       refreshStagePublish();
       // Render local preview immediately
       renderLocalPreview();
@@ -942,7 +880,7 @@ const LiveSession = (() => {
       localStreams.camera = null;
     }
     isCameraEnabled = false;
-    updateControlButton('btn-webcam', '📷 Webcam', false);
+    updateControlButton('btn-webcam', 'Webcam', false);
     refreshStagePublish();
     removeLocalPreview();
   }
@@ -962,7 +900,7 @@ const LiveSession = (() => {
       var stream = await navigator.mediaDevices.getUserMedia(constraints);
       localStreams.mic = stream.getAudioTracks()[0];
       isMicEnabled = true;
-      updateControlButton('btn-mic', '🎤 Mute', true);
+      updateControlButton('btn-mic', 'Mute', true);
       refreshStagePublish();
     } catch (err) {
       if (err.name === 'NotAllowedError' || err.name === 'NotFoundError') {
@@ -979,7 +917,7 @@ const LiveSession = (() => {
       localStreams.mic = null;
     }
     isMicEnabled = false;
-    updateControlButton('btn-mic', '🎤 Mic', false);
+    updateControlButton('btn-mic', 'Mic', false);
     refreshStagePublish();
   }
 
@@ -1007,7 +945,7 @@ const LiveSession = (() => {
       }
       localStreams.deviceAudio = audioTrack;
       isDeviceAudioEnabled = true;
-      updateControlButton('btn-device-audio', '🔊 Stop Audio', true);
+      updateControlButton('btn-device-audio', 'Stop device audio', true);
       refreshStagePublish();
 
       audioTrack.onended = function() {
@@ -1030,7 +968,7 @@ const LiveSession = (() => {
       localStreams.deviceAudio = null;
     }
     isDeviceAudioEnabled = false;
-    updateControlButton('btn-device-audio', '🔊 Device Audio', false);
+    updateControlButton('btn-device-audio', 'Device audio', false);
     refreshStagePublish();
   }
 
@@ -1306,17 +1244,8 @@ const LiveSession = (() => {
   function updateHandRaiseButton() {
     var btn = document.getElementById('btn-hand-raise');
     if (!btn) return;
-    if (isHandRaised) {
-      btn.textContent = '✋ Lower Hand';
-      btn.style.background = AWS_ORANGE;
-      btn.style.color = '#000';
-      btn.style.borderColor = AWS_ORANGE;
-    } else {
-      btn.textContent = '✋ Raise Hand';
-      btn.style.background = '#21262d';
-      btn.style.color = '#fff';
-      btn.style.borderColor = '#30363d';
-    }
+    btn.textContent = isHandRaised ? 'Lower hand' : 'Raise hand';
+    btn.classList.toggle('ctl--on', isHandRaised);
   }
 
   /**
@@ -1367,7 +1296,7 @@ const LiveSession = (() => {
       if (!formContainer) return;
       container = document.createElement('div');
       container.id = 'my-questions-section';
-      container.style.cssText = 'margin-top: 12px; padding: 8px 12px; background: #0d1117; border-radius: 6px; border: 1px solid #30363d;';
+      container.className = 'my-questions';
       formContainer.parentNode.insertBefore(container, formContainer.nextSibling);
     }
 
@@ -1377,15 +1306,13 @@ const LiveSession = (() => {
     }
 
     container.style.display = 'block';
-    var html = '<div style="font-size: 12px; font-weight: 600; color: #8b949e; margin-bottom: 6px;">My Questions</div>';
+    var html = '<h2 class="panel__heading">My questions</h2>';
     mySubmittedQuestions.forEach(function(q) {
-      var statusColor = q.status === 'answered' ? '#7AA116' : (q.status === 'dismissed' ? '#6e7681' : '#FF9900');
       var statusLabel = q.status.charAt(0).toUpperCase() + q.status.slice(1);
-      html += '<div style="padding: 6px 0; border-bottom: 1px solid #21262d; font-size: 12px;">'
-        + '<span style="color: #e6edf3;">' + escapeHtml(q.text) + '</span>'
-        + ' <span style="color: ' + statusColor + '; font-weight: 500;">(' + statusLabel + ')</span>';
+      html += '<div class="entry">' + escapeHtml(q.text)
+        + ' <span class="my-questions__status my-questions__status--' + q.status + '">(' + statusLabel + ')</span>';
       if (q.answer) {
-        html += '<div style="color: #7AA116; margin-top: 2px; font-size: 11px;">A: ' + escapeHtml(q.answer) + '</div>';
+        html += '<div class="room__ok">A: ' + escapeHtml(q.answer) + '</div>';
       }
       html += '</div>';
     });
@@ -1501,34 +1428,14 @@ const LiveSession = (() => {
     var directBtn = document.getElementById('btn-chat-direct');
     var recipientSelector = document.getElementById('dm-recipient-selector');
 
+    if (groupBtn) groupBtn.classList.toggle('ctl--on', tab === 'group');
+    if (directBtn) directBtn.classList.toggle('ctl--on', tab !== 'group');
+    // Only presenters choose a recipient
     if (tab === 'group') {
-      if (groupBtn) {
-        groupBtn.style.background = AWS_ORANGE;
-        groupBtn.style.color = '#000';
-        groupBtn.style.borderColor = AWS_ORANGE;
-      }
-      if (directBtn) {
-        directBtn.style.background = 'transparent';
-        directBtn.style.color = '#8b949e';
-        directBtn.style.borderColor = '#30363d';
-      }
       if (recipientSelector) recipientSelector.style.display = 'none';
-    } else {
-      if (directBtn) {
-        directBtn.style.background = AWS_ORANGE;
-        directBtn.style.color = '#000';
-        directBtn.style.borderColor = AWS_ORANGE;
-      }
-      if (groupBtn) {
-        groupBtn.style.background = 'transparent';
-        groupBtn.style.color = '#8b949e';
-        groupBtn.style.borderColor = '#30363d';
-      }
-      // Show recipient selector only for presenters
-      if (recipientSelector && userRole === 'presenter') {
-        recipientSelector.style.display = 'block';
-        updateDmRecipientList();
-      }
+    } else if (recipientSelector && userRole === 'presenter') {
+      recipientSelector.style.display = 'block';
+      updateDmRecipientList();
     }
 
     // Clear messages and show appropriate tab
@@ -1557,7 +1464,7 @@ const LiveSession = (() => {
     if (!select) return;
 
     var currentValue = select.value;
-    select.innerHTML = '<option value="">Select recipient...</option>';
+    select.innerHTML = '<option value="">Select recipient…</option>';
 
     dashboardAttendees.forEach(function(attendee) {
       if (attendee.role !== 'presenter') {
@@ -1579,7 +1486,7 @@ const LiveSession = (() => {
   function linkifyText(text) {
     var escaped = escapeHtml(text);
     return escaped.replace(/(https?:\/\/[^\s<>"']+)/g, function(url) {
-      return '<a href="' + url + '" target="_blank" rel="noopener noreferrer" style="color: ' + AWS_ORANGE + '; text-decoration: underline;">' + url + '</a>';
+      return '<a href="' + url + '" target="_blank" rel="noopener noreferrer">' + url + '</a>';
     });
   }
 
@@ -1592,7 +1499,7 @@ const LiveSession = (() => {
 
     var currentTab = getCurrentChatTab();
     var msgDiv = document.createElement('div');
-    msgDiv.style.marginBottom = '8px';
+    msgDiv.className = 'chat__message';
     msgDiv.setAttribute('data-msg-type', type);
     // Hide if not matching current tab
     if (type !== currentTab && currentTab !== 'all') {
@@ -1603,7 +1510,7 @@ const LiveSession = (() => {
     // yanking the pane down while someone is scrolled up reading history is
     // the "distracting scrolling" complaint. Measured BEFORE the append.
     var nearBottom = (messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight) < 80;
-    msgDiv.innerHTML = '<span style="color: ' + AWS_ORANGE + '; font-weight: 600;">' + prefix + escapeHtml(sender) + '</span>: ' + linkifyText(text);
+    msgDiv.innerHTML = '<span class="chat__sender">' + prefix + escapeHtml(sender) + '</span>: ' + linkifyText(text);
     messagesEl.appendChild(msgDiv);
     // Use requestAnimationFrame so the DOM has updated before measuring scrollHeight
     requestAnimationFrame(function() {
@@ -1630,7 +1537,7 @@ const LiveSession = (() => {
     if (!messagesEl) return;
 
     var msgDiv = document.createElement('div');
-    msgDiv.style.cssText = 'margin-bottom: 8px; color: #8b949e; font-style: italic; font-size: 12px;';
+    msgDiv.className = 'chat__message chat__message--system';
     var nearBottom = (messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight) < 80;
     msgDiv.textContent = text;
     messagesEl.appendChild(msgDiv);
@@ -1647,7 +1554,7 @@ const LiveSession = (() => {
     if (!badge) {
       badge = document.createElement('span');
       badge.id = 'chat-unread-badge';
-      badge.style.cssText = 'display: inline-block; width: 10px; height: 10px; background: #e63946; border-radius: 50%; margin-left: 8px;';
+      badge.className = 'chat__unread';
       var header = chatPanel.querySelector('div');
       if (header) header.appendChild(badge);
     }
@@ -1691,10 +1598,10 @@ const LiveSession = (() => {
     if (!indicator) {
       indicator = document.createElement('div');
       indicator.id = 'typing-indicator';
-      indicator.style.cssText = 'color: #8b949e; font-style: italic; font-size: 12px; padding: 4px 0;';
+      indicator.className = 'chat__typing';
       messagesEl.parentNode.insertBefore(indicator, messagesEl.nextSibling);
     }
-    indicator.textContent = (displayName || 'Someone') + ' is typing...';
+    indicator.textContent = (displayName || 'Someone') + ' is typing…';
     indicator.style.display = 'block';
 
     if (typingTimeout) clearTimeout(typingTimeout);
@@ -1721,16 +1628,15 @@ const LiveSession = (() => {
     // Check if Web Speech API is available
     if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
       var note = document.createElement('span');
-      note.style.cssText = 'font-size: 11px; color: #da3633; margin-left: 8px;';
-      note.textContent = '(Captions unavailable — use Chrome or Edge)';
+      note.textContent = 'Captions unavailable. Use Chrome or Edge.';
       headerDiv.appendChild(note);
       return;
     }
 
     var btn = document.createElement('button');
     btn.id = 'btn-start-captions';
-    btn.textContent = '▶ Start Captions';
-    btn.style.cssText = 'padding: 4px 12px; border-radius: 4px; border: 1px solid #30363d; background: #21262d; color: #fff; font-size: 12px; cursor: pointer; margin-left: 8px;';
+    btn.textContent = 'Start captions';
+    btn.className = 'ctl ctl--sm';
     btn.onclick = function() {
       if (transcriptionActive) {
         stopTranscription();
@@ -1796,16 +1702,10 @@ const LiveSession = (() => {
       speechRecognition.start();
       transcriptionActive = true;
       if (btn) {
-        btn.textContent = '⏹ Stop Captions';
-        btn.style.background = '#e63946';
-        btn.style.borderColor = '#e63946';
+        btn.textContent = 'Stop captions';
+        btn.classList.add('ctl--danger');
       }
-      var captionEl = document.getElementById('caption-text');
-      if (captionEl) {
-        captionEl.textContent = 'Listening...';
-        captionEl.style.fontStyle = 'italic';
-        captionEl.style.color = '#8b949e';
-      }
+      setCaptionNote('Listening…');
     } catch (err) {
       showNotification('Failed to start captions: ' + err.message);
     }
@@ -1823,17 +1723,11 @@ const LiveSession = (() => {
 
     var btn = document.getElementById('btn-start-captions');
     if (btn) {
-      btn.textContent = '▶ Start Captions';
-      btn.style.background = '#21262d';
-      btn.style.borderColor = '#30363d';
+      btn.textContent = 'Start captions';
+      btn.classList.remove('ctl--danger');
     }
 
-    var captionEl = document.getElementById('caption-text');
-    if (captionEl) {
-      captionEl.textContent = 'Captions stopped';
-      captionEl.style.fontStyle = 'italic';
-      captionEl.style.color = '#8b949e';
-    }
+    setCaptionNote('Captions stopped');
   }
 
   /**
@@ -1883,8 +1777,18 @@ const LiveSession = (() => {
     var captionEl = document.getElementById('caption-text');
     if (captionEl) {
       captionEl.textContent = text;
-      captionEl.style.fontStyle = 'normal';
-      captionEl.style.color = '#e6edf3';
+      captionEl.classList.remove('captions__text--idle');
+    }
+  }
+
+  /**
+   * Show a note where captions will appear, set apart from spoken words.
+   */
+  function setCaptionNote(text) {
+    var captionEl = document.getElementById('caption-text');
+    if (captionEl) {
+      captionEl.textContent = text;
+      captionEl.classList.add('captions__text--idle');
     }
   }
 
@@ -1905,17 +1809,8 @@ const LiveSession = (() => {
       var btn = document.getElementById('dashboard-tab-' + t);
       var panel = document.getElementById('dashboard-panel-' + t);
       if (btn && panel) {
-        if (t === tab) {
-          btn.style.background = AWS_ORANGE;
-          btn.style.color = '#000';
-          btn.style.fontWeight = '600';
-          panel.style.display = 'block';
-        } else {
-          btn.style.background = '#21262d';
-          btn.style.color = '#8b949e';
-          btn.style.fontWeight = 'normal';
-          panel.style.display = 'none';
-        }
+        btn.classList.toggle('tab--on', t === tab);
+        panel.style.display = t === tab ? 'block' : 'none';
       }
     });
   }
@@ -1942,45 +1837,42 @@ const LiveSession = (() => {
     var html = '';
 
     // --- Registered Users Section (top) ---
-    html += '<div style="margin-bottom: 8px; font-size: 12px; font-weight: 600; color: #8b949e; text-transform: uppercase;">Registered Users (' + dashboardAttendees.length + ')</div>';
+    html += '<h2 class="panel__heading">Registered users (' + dashboardAttendees.length + ')</h2>';
 
     if (dashboardAttendees.length === 0) {
-      html += '<p style="color: #8b949e; font-size: 13px; margin: 0 0 16px 0;">No registered attendees connected</p>';
+      html += '<p class="panel__note">No registered attendees connected</p>';
     } else {
       dashboardAttendees.forEach(function(attendee) {
-        var roleBadge = attendee.role === 'presenter'
-          ? '<span style="background: ' + AWS_ORANGE + '; color: #000; padding: 2px 6px; border-radius: 3px; font-size: 10px; font-weight: 600;">PRESENTER</span>'
-          : '<span style="background: #21262d; color: #8b949e; padding: 2px 6px; border-radius: 3px; font-size: 10px;">' + escapeHtml(attendee.role || 'attendee') + '</span>';
-
-        var promoteHtml = '';
-        if (attendee.role !== 'presenter' && attendee.role !== 'co-presenter') {
-          promoteHtml = '<button data-action="promote-user" data-connection-id="' + escapeHtml(attendee.connectionId) + '" data-user-id="' + escapeHtml(attendee.userId) + '" style="padding: 2px 6px; border-radius: 3px; border: none; background: #238636; color: #fff; font-size: 10px; cursor: pointer;" title="Promote to co-presenter">Promote</button>';
-        } else if (attendee.role === 'co-presenter') {
-          promoteHtml = '<button data-action="demote-user" data-connection-id="' + escapeHtml(attendee.connectionId) + '" data-user-id="' + escapeHtml(attendee.userId) + '" style="padding: 2px 6px; border-radius: 3px; border: none; background: #6e7681; color: #fff; font-size: 10px; cursor: pointer;" title="Demote to attendee">Demote</button>';
+        function action(name, label, title, look) {
+          return '<button class="ctl ctl--sm' + (look || '') + '" data-action="' + name + '" data-connection-id="' + escapeHtml(attendee.connectionId) + '" data-user-id="' + escapeHtml(attendee.userId) + '" title="' + title + '">' + label + '</button>';
         }
 
+        var isPresenter = attendee.role === 'presenter';
+        var roleBadge = '<span class="entry__role' + (isPresenter ? ' entry__role--presenter' : '') + '">' + escapeHtml(attendee.role || 'attendee') + '</span>';
+
+        var promoteHtml = '';
         var moderationHtml = '';
-        if (attendee.role !== 'presenter') {
-          moderationHtml = '<div style="display: flex; gap: 2px; margin-top: 4px;">'
-            + '<button data-action="mute-user" data-connection-id="' + escapeHtml(attendee.connectionId) + '" data-user-id="' + escapeHtml(attendee.userId) + '" style="padding: 2px 6px; border-radius: 3px; border: none; background: #6e7681; color: #fff; font-size: 10px; cursor: pointer;" title="Mute this user\'s audio — they won\'t be able to unmute until you grant permission again">🔇 Mute</button>'
-            + '<button data-action="mute-user-video" data-connection-id="' + escapeHtml(attendee.connectionId) + '" data-user-id="' + escapeHtml(attendee.userId) + '" style="padding: 2px 6px; border-radius: 3px; border: none; background: #6e7681; color: #fff; font-size: 10px; cursor: pointer;" title="Disable this user\'s video — their camera feed stops for everyone">📷 Video Off</button>'
-            + '<button data-action="restrict-user-chat" data-connection-id="' + escapeHtml(attendee.connectionId) + '" data-user-id="' + escapeHtml(attendee.userId) + '" style="padding: 2px 6px; border-radius: 3px; border: none; background: #6e7681; color: #fff; font-size: 10px; cursor: pointer;" title="Restrict chat — this user won\'t be able to send messages">💬 Chat Off</button>'
-            + '<button data-action="restrict-user-questions" data-connection-id="' + escapeHtml(attendee.connectionId) + '" data-user-id="' + escapeHtml(attendee.userId) + '" style="padding: 2px 6px; border-radius: 3px; border: none; background: #6e7681; color: #fff; font-size: 10px; cursor: pointer;" title="Restrict questions — this user won\'t be able to submit questions">❓ Q Off</button>'
-            + '<button data-action="kick-user" data-connection-id="' + escapeHtml(attendee.connectionId) + '" data-user-id="' + escapeHtml(attendee.userId) + '" style="padding: 2px 6px; border-radius: 3px; border: none; background: #da3633; color: #fff; font-size: 10px; cursor: pointer;" title="Kick — remove this user from the session immediately">❌ Kick</button>'
-            + '<button data-action="ban-user" data-connection-id="' + escapeHtml(attendee.connectionId) + '" data-user-id="' + escapeHtml(attendee.userId) + '" style="padding: 2px 6px; border-radius: 3px; border: none; background: #8b0000; color: #fff; font-size: 10px; cursor: pointer;" title="Ban — permanently block this user from rejoining this event">🚫 Ban</button>'
+        if (!isPresenter) {
+          promoteHtml = attendee.role === 'co-presenter'
+            ? action('demote-user', 'Demote', 'Demote to attendee')
+            : action('promote-user', 'Promote', 'Promote to co-presenter');
+          moderationHtml = '<div class="entry__actions">'
+            + action('mute-user', 'Mute', 'Mute this user\'s audio — they won\'t be able to unmute until you grant permission again')
+            + action('mute-user-video', 'Video off', 'Disable this user\'s video — their camera feed stops for everyone')
+            + action('restrict-user-chat', 'Chat off', 'Restrict chat — this user won\'t be able to send messages')
+            + action('restrict-user-questions', 'Questions off', 'Restrict questions — this user won\'t be able to submit questions')
+            + action('kick-user', 'Kick', 'Kick — remove this user from the session immediately', ' ctl--danger')
+            + action('ban-user', 'Ban', 'Ban — permanently block this user from rejoining this event', ' ctl--danger')
             + '</div>';
         }
 
-        html += '<div class="registered-attendee-entry" data-user-id="' + escapeHtml(attendee.userId) + '" style="padding: 8px 0; border-bottom: 1px solid #21262d; position: relative; cursor: pointer;">'
-          + '<div style="display: flex; align-items: center; justify-content: space-between;">'
-          + '<div>'
-          + '<span style="color: #e6edf3; font-size: 13px; font-weight: 500;">' + escapeHtml(attendee.displayName || 'Unknown') + '</span>'
-          + '<span style="color: #8b949e; font-size: 12px; margin-left: 8px;">' + escapeHtml(attendee.email || '') + '</span>'
+        html += '<div class="entry registered-attendee-entry" data-user-id="' + escapeHtml(attendee.userId) + '">'
+          + '<div class="entry__top">'
+          + '<div class="entry__text">'
+          + '<span class="entry__name">' + escapeHtml(attendee.displayName || 'Unknown') + '</span> '
+          + '<span class="entry__detail">' + escapeHtml(attendee.email || '') + '</span>'
           + '</div>'
-          + '<div style="display: flex; gap: 4px; align-items: center;">'
-          + promoteHtml
-          + roleBadge
-          + '</div>'
+          + '<div class="entry__actions">' + promoteHtml + roleBadge + '</div>'
           + '</div>'
           + moderationHtml
           + '</div>';
@@ -1988,22 +1880,18 @@ const LiveSession = (() => {
     }
 
     // --- Anonymous Users Section (bottom) ---
-    html += '<div style="margin-top: 16px; margin-bottom: 8px; font-size: 12px; font-weight: 600; color: #8b949e; text-transform: uppercase;">Anonymous Viewers (<span id="dashboard-anonymous-count">' + dashboardAnonymousAttendees.length + '</span>)</div>';
+    html += '<h2 class="panel__heading">Anonymous viewers (<span id="dashboard-anonymous-count">' + dashboardAnonymousAttendees.length + '</span>)</h2>';
 
     if (dashboardAnonymousAttendees.length === 0) {
-      html += '<p style="color: #8b949e; font-size: 13px; margin: 0;">No anonymous viewers connected</p>';
+      html += '<p class="panel__note">No anonymous viewers connected</p>';
     } else {
       dashboardAnonymousAttendees.forEach(function(anon) {
-        html += '<div style="padding: 8px 0; border-bottom: 1px solid #21262d;">'
-          + '<div style="display: flex; align-items: center; justify-content: space-between;">'
-          + '<div>'
-          + '<span style="color: #e6edf3; font-size: 13px; font-weight: 500;"'
+        html += '<div class="entry"><div class="entry__top">'
+          + '<span class="entry__name"'
           + (anon.joinedAt ? ' title="Joined ' + escapeHtml(new Date(anon.joinedAt).toLocaleTimeString()) + '"' : '')
-          + '>👤 ' + escapeHtml(anon.displayLabel) + '</span>'
-          + '</div>'
-          + '<span style="background: #21262d; color: #8b949e; padding: 2px 6px; border-radius: 3px; font-size: 10px;">viewer</span>'
-          + '</div>'
-          + '</div>';
+          + '>' + escapeHtml(anon.displayLabel) + '</span>'
+          + '<span class="entry__role">viewer</span>'
+          + '</div></div>';
       });
     }
 
@@ -2036,45 +1924,41 @@ const LiveSession = (() => {
 
     var html = '';
 
+    function entry(q, prefix, extra, right) {
+      var timeStr = q.submittedAt ? new Date(q.submittedAt).toLocaleTimeString() : '';
+      return '<div class="entry"><div class="entry__top">'
+        + '<div class="entry__text">'
+        + '<p>' + prefix + escapeHtml(q.text) + '</p>'
+        + extra
+        + '<span class="entry__detail">' + escapeHtml(q.displayName || 'Anonymous') + ' · ' + timeStr + '</span>'
+        + '</div>'
+        + right
+        + '</div></div>';
+    }
+
     // Pending section
-    html += '<div style="margin-bottom: 8px; font-size: 12px; font-weight: 600; color: #8b949e; text-transform: uppercase;">Pending</div>';
+    html += '<h2 class="panel__heading">Pending</h2>';
     if (dashboardQuestions.length === 0) {
-      html += '<p style="color: #8b949e; font-size: 13px; margin: 0 0 16px 0;">No pending questions</p>';
+      html += '<p class="panel__note">No pending questions</p>';
     } else {
       dashboardQuestions.forEach(function(q) {
-        var timeStr = q.submittedAt ? new Date(q.submittedAt).toLocaleTimeString() : '';
-        html += '<div style="padding: 10px 0; border-bottom: 1px solid #21262d;">'
-          + '<div style="display: flex; align-items: flex-start; justify-content: space-between;">'
-          + '<div style="flex: 1;">'
-          + '<p style="margin: 0 0 4px 0; color: #e6edf3; font-size: 13px;">' + escapeHtml(q.text) + '</p>'
-          + '<span style="color: #8b949e; font-size: 11px;">' + escapeHtml(q.displayName || 'Anonymous') + ' · ' + timeStr + '</span>'
-          + '</div>'
-          + '<div style="display: flex; gap: 4px; margin-left: 8px;">'
-          + '<button data-action="answer-question" data-question-id="' + escapeHtml(q.questionId) + '" data-timestamp="' + escapeHtml(q.submittedAt || q.timestamp || '') + '" style="padding: 4px 8px; border-radius: 3px; border: none; background: #238636; color: #fff; font-size: 11px; cursor: pointer;">Answer</button>'
-          + '<button data-action="pin-question" data-question-id="' + escapeHtml(q.questionId) + '" data-text="' + escapeHtml(q.text) + '" data-display-name="' + escapeHtml(q.displayName || 'Anonymous') + '" style="padding: 4px 8px; border-radius: 3px; border: none; background: #1f6feb; color: #fff; font-size: 11px; cursor: pointer;">Pin</button>'
-          + '<button data-action="dismiss-question" data-question-id="' + escapeHtml(q.questionId) + '" data-timestamp="' + escapeHtml(q.submittedAt || q.timestamp || '') + '" style="padding: 4px 8px; border-radius: 3px; border: none; background: #6e7681; color: #fff; font-size: 11px; cursor: pointer;">Dismiss</button>'
-          + '</div>'
-          + '</div>'
-          + '</div>';
+        var target = '" data-question-id="' + escapeHtml(q.questionId) + '"';
+        var stamp = ' data-timestamp="' + escapeHtml(q.submittedAt || q.timestamp || '') + '"';
+        html += entry(q, '', '', '<div class="entry__actions">'
+          + '<button class="ctl ctl--sm ctl--on" data-action="answer-question' + target + stamp + '>Answer</button>'
+          + '<button class="ctl ctl--sm" data-action="pin-question' + target + ' data-text="' + escapeHtml(q.text) + '" data-display-name="' + escapeHtml(q.displayName || 'Anonymous') + '">Pin</button>'
+          + '<button class="ctl ctl--sm" data-action="dismiss-question' + target + stamp + '>Dismiss</button>'
+          + '</div>');
       });
     }
 
     // Answered section
     if (dashboardAnsweredQuestions.length > 0) {
-      html += '<div style="margin-top: 16px; margin-bottom: 8px; font-size: 12px; font-weight: 600; color: #8b949e; text-transform: uppercase;">Answered</div>';
+      html += '<h2 class="panel__heading">Answered</h2>';
       dashboardAnsweredQuestions.forEach(function(q) {
-        var timeStr = q.submittedAt ? new Date(q.submittedAt).toLocaleTimeString() : '';
-        var answerHtml = q.answer ? '<p style="margin: 4px 0 0 0; color: #7AA116; font-size: 12px;"><strong>A:</strong> ' + escapeHtml(q.answer) + '</p>' : '';
-        html += '<div style="padding: 10px 0; border-bottom: 1px solid #21262d; opacity: 0.85;">'
-          + '<div style="display: flex; align-items: flex-start; justify-content: space-between;">'
-          + '<div style="flex: 1;">'
-          + '<p style="margin: 0 0 4px 0; color: #e6edf3; font-size: 13px;">Q: ' + escapeHtml(q.text) + '</p>'
-          + answerHtml
-          + '<span style="color: #8b949e; font-size: 11px;">' + escapeHtml(q.displayName || 'Anonymous') + ' · ' + timeStr + '</span>'
-          + '</div>'
-          + '<span style="padding: 4px 8px; border-radius: 3px; background: #238636; color: #fff; font-size: 11px;">✓ Answered</span>'
-          + '</div>'
-          + '</div>';
+        html += entry(q, 'Q: ',
+          q.answer ? '<p class="room__ok">A: ' + escapeHtml(q.answer) + '</p>' : '',
+          '<span class="entry__role">Answered</span>');
       });
     }
 
@@ -2092,23 +1976,24 @@ const LiveSession = (() => {
     if (countEl) countEl.textContent = dashboardHands.length;
 
     if (dashboardHands.length === 0) {
-      panel.innerHTML = '<p style="color: #8b949e; font-size: 13px; margin: 0;">No raised hands</p>';
+      panel.innerHTML = '<p class="panel__note">No raised hands</p>';
       return;
     }
 
     var html = '';
     dashboardHands.forEach(function(h) {
       var timeStr = h.timestamp ? new Date(h.timestamp).toLocaleTimeString() : '';
-      html += '<div style="display: flex; align-items: center; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #21262d;">'
-        + '<div>'
-        + '<span style="color: #e6edf3; font-size: 13px;">✋ ' + escapeHtml(h.displayName || 'Unknown') + '</span>'
-        + '<span style="color: #8b949e; font-size: 11px; margin-left: 8px;">' + timeStr + '</span>'
+      var target = '" data-user-id="' + escapeHtml(h.userId) + '" data-timestamp="' + escapeHtml(h.timestamp || '') + '"';
+      html += '<div class="entry"><div class="entry__top">'
+        + '<div class="entry__text">'
+        + '<span class="entry__name">' + escapeHtml(h.displayName || 'Unknown') + '</span> '
+        + '<span class="entry__detail">' + timeStr + '</span>'
         + '</div>'
-        + '<div style="display: flex; gap: 4px;">'
-        + '<button data-action="acknowledge-hand" data-user-id="' + escapeHtml(h.userId) + '" data-timestamp="' + escapeHtml(h.timestamp || '') + '" style="padding: 4px 8px; border-radius: 3px; border: none; background: #238636; color: #fff; font-size: 11px; cursor: pointer;">Acknowledge</button>'
-        + '<button data-action="dismiss-hand" data-user-id="' + escapeHtml(h.userId) + '" data-timestamp="' + escapeHtml(h.timestamp || '') + '" style="padding: 4px 8px; border-radius: 3px; border: none; background: #6e7681; color: #fff; font-size: 11px; cursor: pointer;">Dismiss</button>'
+        + '<div class="entry__actions">'
+        + '<button class="ctl ctl--sm ctl--on" data-action="acknowledge-hand' + target + '>Acknowledge</button>'
+        + '<button class="ctl ctl--sm" data-action="dismiss-hand' + target + '>Dismiss</button>'
         + '</div>'
-        + '</div>';
+        + '</div></div>';
     });
     panel.innerHTML = html;
   }
@@ -2131,24 +2016,23 @@ const LiveSession = (() => {
     if (countEl) countEl.textContent = dashboardBans.length;
 
     if (dashboardBans.length === 0) {
-      panel.innerHTML = '<p style="color: #8b949e; font-size: 13px; margin: 8px 0;">No banned users.</p>';
+      panel.innerHTML = '<p class="panel__note">No banned users.</p>';
       return;
     }
 
     var html = '';
     dashboardBans.forEach(function(ban) {
-      html += '<div style="display: flex; align-items: center; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #21262d;">';
-      html += '<div>';
-      html += '<div style="font-size: 13px; color: #e6edf3;">' + escapeHtml(ban.userId || 'unknown') + '</div>';
+      html += '<div class="entry"><div class="entry__top"><div class="entry__text">';
+      html += '<div class="entry__name">' + escapeHtml(ban.userId || 'unknown') + '</div>';
       if (ban.reason) {
-        html += '<div style="font-size: 11px; color: #8b949e;">' + escapeHtml(ban.reason) + '</div>';
+        html += '<div class="entry__detail">' + escapeHtml(ban.reason) + '</div>';
       }
       if (ban.timestamp) {
-        html += '<div style="font-size: 11px; color: #6e7681;">' + escapeHtml(new Date(ban.timestamp).toLocaleString()) + '</div>';
+        html += '<div class="entry__detail">' + escapeHtml(new Date(ban.timestamp).toLocaleString()) + '</div>';
       }
       html += '</div>';
-      html += '<button data-action="unban-user" data-user-id="' + escapeHtml(ban.userId) + '" aria-label="Unban user" style="padding: 4px 12px; border-radius: 4px; border: 1px solid #30363d; background: #21262d; color: #e6edf3; font-size: 12px; cursor: pointer;">Unban</button>';
-      html += '</div>';
+      html += '<button class="ctl ctl--sm" data-action="unban-user" data-user-id="' + escapeHtml(ban.userId) + '" aria-label="Unban user">Unban</button>';
+      html += '</div></div>';
     });
     panel.innerHTML = html;
   }
@@ -2227,23 +2111,23 @@ const LiveSession = (() => {
 
     var banner = document.createElement('div');
     banner.id = 'pinned-question-banner';
-    banner.style.cssText = 'position: absolute; top: 0; left: 0; right: 0; z-index: 10; background: rgba(31, 111, 235, 0.95); color: #fff; padding: 10px 16px; font-size: 13px; display: flex; align-items: center; justify-content: space-between;';
+    banner.className = 'room__pinned';
     banner.setAttribute('role', 'status');
     banner.setAttribute('aria-live', 'polite');
 
     var textContent = '';
     if (pinnedQuestion.answer) {
-      textContent = '📌 Q: ' + escapeHtml(pinnedQuestion.text) + ' — A: ' + escapeHtml(pinnedQuestion.answer);
+      textContent = 'Q: ' + escapeHtml(pinnedQuestion.text) + ' A: ' + escapeHtml(pinnedQuestion.answer);
     } else {
-      textContent = '📌 ' + escapeHtml(pinnedQuestion.text);
+      textContent = escapeHtml(pinnedQuestion.text);
     }
 
-    var textHtml = '<div style="flex: 1;"><span>' + textContent + '</span>'
-      + '<span style="margin-left: 8px; opacity: 0.8; font-size: 11px;">— ' + escapeHtml(pinnedQuestion.displayName || 'Anonymous') + '</span></div>';
+    var textHtml = '<div>' + textContent
+      + ' <span class="room__pinned-by">' + escapeHtml(pinnedQuestion.displayName || 'Anonymous') + '</span></div>';
 
     var unpinHtml = '';
     if (userRole === 'presenter') {
-      unpinHtml = '<button data-action="unpin-question" data-question-id="' + escapeHtml(pinnedQuestion.questionId) + '" style="padding: 4px 10px; border-radius: 3px; border: 1px solid rgba(255,255,255,0.4); background: transparent; color: #fff; font-size: 11px; cursor: pointer; margin-left: 8px;">Unpin</button>';
+      unpinHtml = '<button class="ctl ctl--sm" data-action="unpin-question" data-question-id="' + escapeHtml(pinnedQuestion.questionId) + '">Unpin</button>';
     }
 
     banner.innerHTML = textHtml + unpinHtml;
@@ -2302,9 +2186,7 @@ const LiveSession = (() => {
 
     if (remainingMs <= 0) {
       timerEl.textContent = '0s remaining';
-      timerEl.style.background = '#e63946';
-      timerEl.style.color = '#fff';
-      timerEl.style.borderColor = '#e63946';
+      timerEl.classList.add('room__timer--last');
       if (countdownInterval) {
         clearInterval(countdownInterval);
         countdownInterval = null;
@@ -2327,19 +2209,8 @@ const LiveSession = (() => {
     timerEl.textContent = display;
 
     // Visual styling based on remaining time
-    if (totalSeconds <= 60) {
-      timerEl.style.background = '#e63946';
-      timerEl.style.color = '#fff';
-      timerEl.style.borderColor = '#e63946';
-    } else if (totalSeconds <= 300) {
-      timerEl.style.background = '#d4880f';
-      timerEl.style.color = '#fff';
-      timerEl.style.borderColor = '#d4880f';
-    } else {
-      timerEl.style.background = '#21262d';
-      timerEl.style.color = '#e6edf3';
-      timerEl.style.borderColor = '#30363d';
-    }
+    timerEl.classList.toggle('room__timer--last', totalSeconds <= 60);
+    timerEl.classList.toggle('room__timer--soon', totalSeconds > 60 && totalSeconds <= 300);
   }
 
   /**
@@ -2358,10 +2229,10 @@ const LiveSession = (() => {
     alertEl.setAttribute('aria-live', 'assertive');
 
     if (type === 'FINAL_WARNING') {
-      alertEl.style.cssText = 'position: fixed; top: 16px; left: 50%; transform: translateX(-50%); background: #e63946; color: #fff; padding: 12px 24px; border-radius: 8px; font-size: 14px; font-weight: 600; z-index: 1001; box-shadow: 0 4px 12px rgba(230,57,70,0.4); text-align: center;';
+      alertEl.className = 'toast toast--urgent';
       alertEl.textContent = data.message || 'Event ending in 1 minute';
     } else {
-      alertEl.style.cssText = 'position: fixed; top: 16px; left: 50%; transform: translateX(-50%); background: #d4880f; color: #fff; padding: 12px 24px; border-radius: 8px; font-size: 14px; font-weight: 600; z-index: 1001; box-shadow: 0 4px 12px rgba(212,136,15,0.4); text-align: center;';
+      alertEl.className = 'toast toast--warning';
       alertEl.textContent = data.message || 'Event ending in 5 minutes';
     }
 
@@ -2404,6 +2275,8 @@ const LiveSession = (() => {
       countdownInterval = null;
     }
 
+    setStatus('Ended');
+
     // Tear down the device picker (and any other body-appended overlay) that
     // may still be open when the session ends, so it can't block the ended
     // state or the next page after navigating away.
@@ -2427,16 +2300,15 @@ const LiveSession = (() => {
       // Show ended message
       var recordingHtml = '';
       if (data && data.hlsPlaybackUrl) {
-        recordingHtml = '<a href="#/events/' + escapeHtml(eventId) + '" class="btn btn--outline" style="margin-top: 12px; display: inline-block;">View Recording</a>';
+        recordingHtml = '<a href="#/events/' + escapeHtml(eventId) + '" class="btn btn--outline">View recording</a>';
       } else {
-        recordingHtml = '<p style="color: #8b949e; font-size: 13px; margin-top: 8px;">A recording will be available shortly.</p>';
+        recordingHtml = '<p>A recording will be available shortly.</p>';
       }
 
       videoContainer.innerHTML =
-        '<div style="text-align: center; padding: 40px;">' +
-          '<div style="font-size: 48px; margin-bottom: 16px;">📺</div>' +
-          '<h3 style="color: #e6edf3; margin: 0 0 8px 0;">This event has ended</h3>' +
-          '<p style="color: #8b949e;">Thanks for joining!</p>' +
+        '<div class="room__message">' +
+          '<h2>This event has ended</h2>' +
+          '<p>Thanks for joining!</p>' +
           recordingHtml +
         '</div>';
     }
@@ -2458,7 +2330,7 @@ const LiveSession = (() => {
             if (!recordingBtn && videoContainer) {
               var p = videoContainer.querySelector('p:last-child');
               if (p) {
-                p.innerHTML = '<a href="#/events/' + escapeHtml(eventId) + '" class="btn btn--outline" style="margin-top: 12px; display: inline-block;">View Recording</a>';
+                p.innerHTML = '<a href="#/events/' + escapeHtml(eventId) + '" class="btn btn--outline">View recording</a>';
               }
             }
           }
@@ -2809,7 +2681,7 @@ const LiveSession = (() => {
           // the toggle button in sync with the server.
           globalAudioMuteActive = !!(msg.data && msg.data.globalAudioMute);
           if (userRole === 'presenter') {
-            updateControlButton('btn-global-mute-audio', globalAudioMuteActive ? '🔇 Unmute All Audio' : '🔇 Mute All Audio', globalAudioMuteActive);
+            updateControlButton('btn-global-mute-audio', globalAudioMuteActive ? 'Unmute all audio' : 'Mute all audio', globalAudioMuteActive);
           } else if (globalAudioMuteActive) {
             stopMic();
             showNotification('The presenter has muted audio for all attendees.');
@@ -2820,7 +2692,7 @@ const LiveSession = (() => {
         case 'GLOBAL_VIDEO_MUTE':
           globalVideoMuteActive = !!(msg.data && msg.data.globalVideoMute);
           if (userRole === 'presenter') {
-            updateControlButton('btn-global-mute-video', globalVideoMuteActive ? '📷 Enable All Video' : '📷 Disable All Video', globalVideoMuteActive);
+            updateControlButton('btn-global-mute-video', globalVideoMuteActive ? 'Enable all video' : 'Disable all video', globalVideoMuteActive);
           } else if (globalVideoMuteActive) {
             stopWebcam();
             showNotification('The presenter has disabled video for all attendees.');
@@ -2911,15 +2783,7 @@ const LiveSession = (() => {
     var btn = document.getElementById(btnId);
     if (!btn) return;
     btn.textContent = text;
-    if (active) {
-      btn.style.background = AWS_ORANGE;
-      btn.style.color = '#000';
-      btn.style.borderColor = AWS_ORANGE;
-    } else {
-      btn.style.background = '#21262d';
-      btn.style.color = '#fff';
-      btn.style.borderColor = '#30363d';
-    }
+    btn.classList.toggle('ctl--on', !!active);
   }
 
   /**
@@ -2930,7 +2794,7 @@ const LiveSession = (() => {
     if (!container) return;
 
     var notif = document.createElement('div');
-    notif.style.cssText = 'position: fixed; top: 80px; right: 24px; background: ' + SQUID_INK + '; color: #fff; padding: 12px 20px; border-radius: 8px; border: 1px solid #30363d; font-size: 14px; z-index: 1000; max-width: 360px; box-shadow: 0 4px 12px rgba(0,0,0,0.3);';
+    notif.className = 'toast';
     notif.textContent = message;
     notif.setAttribute('role', 'alert');
     document.body.appendChild(notif);
@@ -3058,7 +2922,7 @@ const LiveSession = (() => {
       }
     }
     // Fallback to text content of the element
-    var nameSpan = targetEl.querySelector('span[style*="font-weight: 500"]');
+    var nameSpan = targetEl.querySelector('.entry__name');
     return nameSpan ? nameSpan.textContent : 'Unknown';
   }
 
@@ -3076,62 +2940,62 @@ const LiveSession = (() => {
     popover.id = 'user-profile-popover';
     popover.setAttribute('role', 'tooltip');
     popover.setAttribute('aria-label', 'User profile: ' + escapeHtml(profile.displayName || 'Unknown'));
-    popover.style.cssText = 'position: absolute; z-index: 1500; background: ' + SQUID_INK + '; border: 1px solid #30363d; border-radius: 8px; padding: 12px 16px; min-width: 220px; max-width: 300px; box-shadow: 0 4px 12px rgba(0,0,0,0.4); color: #fff; font-size: 13px; pointer-events: none;';
+    popover.className = 'profile-pop';
 
     var html = '';
 
     // Avatar and display name header
-    html += '<div style="display: flex; align-items: center; gap: 10px; margin-bottom: 8px;">';
-    if (profile.avatar) {
-      html += '<img src="' + escapeHtml(profile.avatar) + '" alt="" style="width: 36px; height: 36px; border-radius: 50%; object-fit: cover; border: 2px solid #30363d;">';
-    } else {
-      // Default avatar placeholder
-      html += '<div style="width: 36px; height: 36px; border-radius: 50%; background: #21262d; display: flex; align-items: center; justify-content: center; font-size: 16px; border: 2px solid #30363d;">👤</div>';
-    }
+    html += '<div class="profile-pop__head">';
+    html += profile.avatar
+      ? '<img class="profile-pop__avatar" src="' + escapeHtml(profile.avatar) + '" alt="">'
+      : '<div class="profile-pop__avatar"></div>';
     html += '<div>';
-    html += '<div style="font-weight: 600; color: #e6edf3;">' + escapeHtml(profile.displayName || 'Unknown') + '</div>';
+    html += '<div class="profile-pop__name">' + escapeHtml(profile.displayName || 'Unknown') + '</div>';
     if (profile.email && !profile.loadFailed) {
-      html += '<div style="font-size: 11px; color: #8b949e;">' + escapeHtml(profile.email) + '</div>';
+      html += '<div>' + escapeHtml(profile.email) + '</div>';
     }
     html += '</div>';
     html += '</div>';
 
     if (profile.loadFailed) {
       // Req 9.7: Show "details unavailable" indicator on failure
-      html += '<div style="font-size: 12px; color: #d29922; font-style: italic;">⚠ Profile details unavailable</div>';
+      html += '<div>Profile details unavailable</div>';
     } else {
       // Show additional profile fields if available
       if (profile.role) {
-        html += '<div style="margin-top: 4px; font-size: 12px; color: #8b949e;">Role: <span style="color: #e6edf3; text-transform: capitalize;">' + escapeHtml(profile.role) + '</span></div>';
+        html += '<div>Role: <strong class="profile-pop__role">' + escapeHtml(profile.role) + '</strong></div>';
       }
       if (profile.memberSince) {
-        html += '<div style="margin-top: 2px; font-size: 12px; color: #8b949e;">Member since: <span style="color: #e6edf3;">' + escapeHtml(profile.memberSince) + '</span></div>';
+        html += '<div>Member since: <strong>' + escapeHtml(profile.memberSince) + '</strong></div>';
       }
       if (profile.registrationType) {
         var regDetail = profile.registrationType;
         if (profile.registeredAt) {
           try { regDetail += ' · ' + new Date(profile.registeredAt).toLocaleString(); } catch (e) {}
         }
-        html += '<div style="margin-top: 2px; font-size: 12px; color: #8b949e;">Registration: <span style="color: #e6edf3;">' + escapeHtml(regDetail) + '</span></div>';
+        html += '<div>Registration: <strong>' + escapeHtml(regDetail) + '</strong></div>';
       }
       if (profile.bio) {
-        html += '<div style="margin-top: 6px; font-size: 12px; color: #8b949e; line-height: 1.4;">' + escapeHtml(profile.bio) + '</div>';
+        html += '<div>' + escapeHtml(profile.bio) + '</div>';
       }
     }
 
     popover.innerHTML = html;
 
-    // Position the popover relative to the target element
+    // Below the attendee, or above when the list would cut it off
     targetEl.style.position = 'relative';
-    var rect = targetEl.getBoundingClientRect();
-    var panelEl = document.getElementById('dashboard-panel-attendees');
-    var panelRect = panelEl ? panelEl.getBoundingClientRect() : { top: 0, left: 0 };
-
     popover.style.left = '0px';
     popover.style.top = (targetEl.offsetHeight + 4) + 'px';
-
     targetEl.appendChild(popover);
     activePopover = popover;
+
+    var listEl = document.getElementById('dashboard-content');
+    if (!listEl) return;
+    var list = listEl.getBoundingClientRect();
+    var roomAbove = targetEl.getBoundingClientRect().top - list.top;
+    if (popover.getBoundingClientRect().bottom > list.bottom && roomAbove > popover.offsetHeight + 4) {
+      popover.style.top = -(popover.offsetHeight + 4) + 'px';
+    }
   }
 
   /**
@@ -3403,6 +3267,7 @@ const LiveSession = (() => {
   return {
     init: init,
     renderPage: renderPage,
+    setStatus: setStatus,
     initCountdown: initCountdown,
     showDevicePicker: showDevicePicker,
     toggleScreenShare: toggleScreenShare,

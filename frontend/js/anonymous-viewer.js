@@ -37,9 +37,6 @@ const AnonymousViewer = (() => {
   const PROMPT_DISMISSED_KEY = 'vm_anon_reg_prompt_dismissed';
 
   // --- Constants ---
-  const SQUID_INK = '#232F3E';
-  const DARK_BG = '#161E2D';
-  const AWS_ORANGE = '#FF9900';
   const MAX_WS_RECONNECT_DELAY = 30000;
   const CAPTION_LANGUAGES = [
     { code: 'en', label: 'English' },
@@ -57,7 +54,7 @@ const AnonymousViewer = (() => {
   /**
    * Initialize anonymous live viewing session.
    * Generates fingerprint, calls join-anonymous API, connects to IVS stage and WebSocket.
-   * @param {Object} config - { eventId, wsUrl }
+   * @param {Object} config - { eventId, wsUrl, title }; title is a promise for the event's title
    */
   async function initLive(config) {
     if (!config || !config.eventId) {
@@ -101,6 +98,12 @@ const AnonymousViewer = (() => {
 
       // Render the anonymous live UI
       _renderLiveUI(config.eventId);
+      if (config.title) {
+        config.title.then(function(text) {
+          var titleEl = document.getElementById('anon-session-title');
+          if (titleEl && text) titleEl.textContent = text;
+        });
+      }
 
       // Connect to IVS stage with subscribe-only token
       if (data.stageToken) {
@@ -199,6 +202,25 @@ const AnonymousViewer = (() => {
 
   // --- UI Rendering ---
 
+  function _roomBar(status, statusClass, eventId) {
+    return '<div class="room__bar">' +
+      '<span class="session__status ' + statusClass + '">' + status + '</span>' +
+      '<h1 id="anon-session-title" class="room__title">Event: ' + _escapeHtml(eventId) + '</h1>' +
+      '<span id="anon-viewer-badge" class="room__tag">View only</span>' +
+    '</div>';
+  }
+
+  /**
+   * A message in place of the stream, with a way back.
+   */
+  function _notice(title, text) {
+    return '<div class="notice">' +
+      '<h1>' + title + '</h1>' +
+      '<p>' + text + '</p>' +
+      '<a href="#/" class="btn btn--dark">Back to home</a>' +
+    '</div>';
+  }
+
   /**
    * Render the anonymous live session UI (view-only).
    * @param {string} eventId
@@ -209,32 +231,26 @@ const AnonymousViewer = (() => {
     if (!container) return;
 
     container.innerHTML =
-      '<div id="anonymous-viewer-container" style="background-color: ' + DARK_BG + '; color: #fff; min-height: 100vh;">' +
-        '<div class="anonymous-viewer__header" style="padding: 16px 24px; display: flex; align-items: center; gap: 12px; background: ' + SQUID_INK + ';">' +
-          '<span class="badge badge--live" style="background: #e63946; color: #fff; padding: 4px 10px; border-radius: 4px; font-size: 12px; font-weight: 600;">● LIVE</span>' +
-          '<h2 style="margin: 0; font-size: 18px; color: #fff;">Event: ' + _escapeHtml(eventId) + '</h2>' +
-          '<div style="margin-left: auto;">' +
-            '<span id="anon-viewer-badge" style="font-size: 12px; color: #8b949e; background: #21262d; padding: 4px 10px; border-radius: 4px;">View Only</span>' +
+      '<div id="anonymous-viewer-container" class="room">' +
+        _roomBar('Live', 'session__status--live', eventId) +
+        '<div class="room__body room__body--guest"><div class="room__main">' +
+          '<div id="anon-stage-video-container" class="room__stage">' +
+            '<p id="anon-stage-placeholder" class="room__stage-note">Connecting to live stream…</p>' +
           '</div>' +
-        '</div>' +
-        '<div style="max-width: 1100px; margin: 0 auto; padding: 16px 24px;">' +
-          '<div id="anon-stage-video-container" style="background: #0d1117; border-radius: 8px; min-height: 480px; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center;">' +
-            '<p id="anon-stage-placeholder" style="color: #6e7681;">Connecting to live stream...</p>' +
-          '</div>' +
-          '<div id="anon-caption-area" style="margin-top: 12px; background: rgba(0,0,0,0.7); border-radius: 8px; padding: 12px 16px; min-height: 48px;">' +
-            '<div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">' +
-              '<span style="font-size: 12px; color: #8b949e;">Captions</span>' +
-              '<select id="anon-caption-language-select" data-action="anon-set-caption-language" style="background: ' + SQUID_INK + '; color: #fff; border: 1px solid #30363d; border-radius: 4px; padding: 2px 8px; font-size: 12px;" aria-label="Caption language">' +
+          '<div id="anon-caption-area" class="panel">' +
+            '<div class="captions__head">' +
+              '<label for="anon-caption-language-select">Captions</label>' +
+              '<select id="anon-caption-language-select" class="room__select" data-action="anon-set-caption-language">' +
                 [{ code: 'original', label: 'Original' }].concat(CAPTION_LANGUAGES).map(function(lang) {
                   return '<option value="' + lang.code + '"' + (lang.code === captionLanguage ? ' selected' : '') + '>' + lang.label + '</option>';
                 }).join('') +
               '</select>' +
             '</div>' +
-            '<div id="anon-caption-text" style="font-size: 14px; line-height: 1.5; color: #6e7681; font-style: italic;" aria-live="polite" aria-atomic="true">Captions will appear here when the presenter enables them.</div>' +
+            '<div id="anon-caption-text" class="captions__text captions__text--idle" aria-live="polite" aria-atomic="true">Captions will appear here when the presenter enables them.</div>' +
           '</div>' +
           '<div id="anon-register-indicator"></div>' +
           '<div id="anon-error-container"></div>' +
-        '</div>' +
+        '</div></div>' +
       '</div>';
   }
 
@@ -248,24 +264,18 @@ const AnonymousViewer = (() => {
     if (!container) return;
 
     container.innerHTML =
-      '<div id="anonymous-viewer-container" style="background-color: #fff; color: #1a202c; min-height: 100vh;">' +
-        '<div class="anonymous-viewer__header" style="padding: 16px 24px; display: flex; align-items: center; gap: 12px; background: ' + SQUID_INK + ';">' +
-          '<span style="background: #6b7280; color: #fff; padding: 4px 10px; border-radius: 4px; font-size: 12px; font-weight: 600;">Recording</span>' +
-          '<h2 style="margin: 0; font-size: 18px; color: #fff;">Event: ' + _escapeHtml(eventId) + '</h2>' +
-          '<div style="margin-left: auto;">' +
-            '<span id="anon-viewer-badge" style="font-size: 12px; color: #8b949e; background: #21262d; padding: 4px 10px; border-radius: 4px;">View Only</span>' +
-          '</div>' +
-        '</div>' +
-        '<div style="max-width: 960px; margin: 0 auto; padding: 24px;">' +
-          '<div id="anon-playback-container" style="position: relative; background: #000; border-radius: 8px; overflow: hidden; aspect-ratio: 16/9;">' +
-            '<video id="anon-playback-video" controls playsinline style="width: 100%; height: 100%; display: block;" aria-label="Event recording playback">' +
+      '<div id="anonymous-viewer-container" class="room">' +
+        _roomBar('Recording', '', eventId) +
+        '<div class="room__body room__body--guest"><div class="room__main">' +
+          '<div id="anon-playback-container" class="room__stage">' +
+            '<video id="anon-playback-video" class="player__video" controls playsinline aria-label="Event recording playback">' +
               '<p>Your browser does not support HTML5 video.</p>' +
             '</video>' +
-            '<div id="anon-playback-loading" style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: #fff; font-size: 14px;">Loading player...</div>' +
+            '<div id="anon-playback-loading" class="room__stage-note room__stage-note--over">Loading player…</div>' +
           '</div>' +
           '<div id="anon-register-indicator"></div>' +
           '<div id="anon-error-container"></div>' +
-        '</div>' +
+        '</div></div>' +
       '</div>';
   }
 
@@ -509,8 +519,7 @@ const AnonymousViewer = (() => {
     var captionEl = document.getElementById('anon-caption-text');
     if (captionEl) {
       captionEl.textContent = text;
-      captionEl.style.fontStyle = 'normal';
-      captionEl.style.color = '#e6edf3';
+      captionEl.classList.remove('captions__text--idle');
     }
   }
 
@@ -625,12 +634,9 @@ const AnonymousViewer = (() => {
     if (!indicatorContainer) return;
 
     indicatorContainer.innerHTML =
-      '<div style="margin-top: 16px; padding: 12px 20px; background: ' + SQUID_INK + '; border: 1px solid ' + AWS_ORANGE + '; border-radius: 8px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;">' +
-        '<div style="display: flex; align-items: center; gap: 8px;">' +
-          '<span style="font-size: 16px;" aria-hidden="true">🔒</span>' +
-          '<span style="font-size: 14px; color: #e6edf3;">Register to participate — chat, ask questions, and interact with the presenter.</span>' +
-        '</div>' +
-        '<button data-action="prompt-register" style="padding: 8px 20px; border-radius: 4px; border: none; background: ' + AWS_ORANGE + '; color: #000; font-weight: 600; font-size: 13px; cursor: pointer; white-space: nowrap;">Register to Participate</button>' +
+      '<div class="panel panel--accent panel__row panel__row--spread">' +
+        '<p>Register to participate: chat, ask questions, and interact with the presenter.</p>' +
+        '<button class="btn btn--dark" data-action="prompt-register">Register to participate</button>' +
       '</div>';
   }
 
@@ -692,9 +698,7 @@ const AnonymousViewer = (() => {
     var errorContainer = document.getElementById('anon-error-container');
     if (errorContainer) {
       errorContainer.innerHTML =
-        '<div style="margin-top: 16px; padding: 16px 20px; background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; color: #991b1b; font-size: 14px;">' +
-          '<p style="margin: 0;">' + _escapeHtml(message) + '</p>' +
-        '</div>';
+        '<p class="message message--error" role="alert">' + _escapeHtml(message) + '</p>';
       return;
     }
 
@@ -703,12 +707,7 @@ const AnonymousViewer = (() => {
                     document.getElementById('app');
     if (container) {
       container.innerHTML =
-        '<div style="max-width: 600px; margin: 80px auto; padding: 32px; text-align: center;">' +
-          '<div style="font-size: 48px; margin-bottom: 16px;">⚠️</div>' +
-          '<h2 style="margin-bottom: 12px; color: #1a202c;">Unable to Access</h2>' +
-          '<p style="color: #4a5568; font-size: 16px; line-height: 1.6;">' + _escapeHtml(message) + '</p>' +
-          '<a href="#/" class="btn btn--primary" style="margin-top: 24px; display: inline-block; text-decoration: none;">Back to Home</a>' +
-        '</div>';
+        _notice('Unable to join', _escapeHtml(message));
     }
   }
 
@@ -722,12 +721,7 @@ const AnonymousViewer = (() => {
     if (!container) return;
 
     container.innerHTML =
-      '<div style="max-width: 600px; margin: 80px auto; padding: 32px; text-align: center;">' +
-        '<div style="font-size: 48px; margin-bottom: 16px;">🕐</div>' +
-        '<h2 style="margin-bottom: 12px; color: #1a202c;">Not Live Yet</h2>' +
-        '<p style="color: #4a5568; font-size: 16px; line-height: 1.6;">This event hasn\'t started yet. Stay on this page — you\'ll join automatically when the presenter goes live.</p>' +
-        '<a href="#/" class="btn btn--primary" style="margin-top: 24px; display: inline-block; text-decoration: none;">Back to Home</a>' +
-      '</div>';
+      _notice('Not live yet', 'This event hasn\'t started yet. Stay on this page and you\'ll join automatically when the presenter goes live.');
 
     _pollUntilLive(container);
   }
@@ -769,12 +763,7 @@ const AnonymousViewer = (() => {
     if (!container) return;
 
     container.innerHTML =
-      '<div style="max-width: 600px; margin: 80px auto; padding: 32px; text-align: center;">' +
-        '<div style="font-size: 48px; margin-bottom: 16px;">📺</div>' +
-        '<h2 style="margin-bottom: 12px; color: #1a202c;">Meeting Has Ended</h2>' +
-        '<p style="color: #4a5568; font-size: 16px; line-height: 1.6;">This meeting has ended. If a recording is available, it will be accessible shortly.</p>' +
-        '<a href="#/" class="btn btn--primary" style="margin-top: 24px; display: inline-block; text-decoration: none;">Back to Home</a>' +
-      '</div>';
+      _notice('This meeting has ended', 'If a recording is available, it will be accessible shortly.');
   }
 
   // --- Registration Prompt ---
@@ -797,21 +786,15 @@ const AnonymousViewer = (() => {
     var prompt = document.createElement('div');
     prompt.id = 'anon-registration-prompt';
     prompt.setAttribute('role', 'alert');
-    prompt.style.cssText = 'position: fixed; top: 24px; right: 24px; z-index: 1500; ' +
-      'background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 20px 24px; ' +
-      'box-shadow: 0 8px 24px rgba(0,0,0,0.15); max-width: 360px; animation: slideIn 0.3s ease;';
+    prompt.className = 'toast guest-prompt';
 
     prompt.innerHTML =
-      '<div style="display: flex; align-items: flex-start; gap: 12px;">' +
-        '<div style="flex: 1;">' +
-          '<h4 style="margin: 0 0 6px 0; font-size: 15px; color: #1a202c;">Create an account to participate</h4>' +
-          '<p style="margin: 0; font-size: 13px; color: #6b7280; line-height: 1.4;">Register to chat, ask questions, and interact with the presenter.</p>' +
-          '<div style="margin-top: 12px; display: flex; gap: 8px;">' +
-            '<button id="anon-prompt-register-btn" style="padding: 6px 16px; border-radius: 4px; border: none; background: ' + AWS_ORANGE + '; color: #000; font-weight: 600; font-size: 13px; cursor: pointer;">Register</button>' +
-            '<button id="anon-prompt-dismiss-btn" style="padding: 6px 16px; border-radius: 4px; border: 1px solid #d1d5db; background: transparent; color: #6b7280; font-size: 13px; cursor: pointer;">Not now</button>' +
-          '</div>' +
-        '</div>' +
-        '<button id="anon-prompt-close-btn" style="background: none; border: none; color: #9ca3af; font-size: 18px; cursor: pointer; padding: 0; line-height: 1;" aria-label="Dismiss registration prompt">&times;</button>' +
+      '<button id="anon-prompt-close-btn" class="modal__close" aria-label="Dismiss registration prompt">&times;</button>' +
+      '<h2 class="guest-prompt__title">Create an account to participate</h2>' +
+      '<p>Register to chat, ask questions, and interact with the presenter.</p>' +
+      '<div class="form-actions">' +
+        '<button id="anon-prompt-register-btn" class="btn btn--sm btn--dark">Register</button>' +
+        '<button id="anon-prompt-dismiss-btn" class="btn btn--sm btn--outline">Not now</button>' +
       '</div>';
 
     document.body.appendChild(prompt);
@@ -859,46 +842,36 @@ const AnonymousViewer = (() => {
     overlay.setAttribute('role', 'dialog');
     overlay.setAttribute('aria-label', 'Registration form');
     overlay.setAttribute('aria-modal', 'true');
-    overlay.style.cssText = 'position: fixed; top: 0; left: 0; right: 0; bottom: 0; ' +
-      'background: rgba(0,0,0,0.6); z-index: 2000; display: flex; align-items: center; justify-content: center;';
+    overlay.className = 'modal-overlay modal-overlay--visible';
 
     var modal = document.createElement('div');
     modal.id = 'anon-registration-modal';
-    modal.style.cssText = 'background: #fff; border-radius: 12px; padding: 32px; width: 100%; max-width: 420px; ' +
-      'max-height: 90vh; overflow-y: auto; position: relative;';
+    modal.className = 'modal';
+
+    function field(id, label, attributes) {
+      return '<div class="form-group">' +
+        '<label for="' + id + '">' + label + '</label>' +
+        '<input id="' + id + '" class="form-input" required ' + attributes + '>' +
+      '</div>';
+    }
 
     modal.innerHTML =
-      '<button id="anon-reg-close-btn" style="position: absolute; top: 12px; right: 16px; background: none; border: none; font-size: 22px; color: #6b7280; cursor: pointer; line-height: 1;" aria-label="Close registration form">&times;</button>' +
-      '<h2 style="margin: 0 0 8px 0; font-size: 20px; color: #1a202c;">Create Account</h2>' +
-      '<p style="margin: 0 0 20px 0; font-size: 13px; color: #6b7280;">Register to participate in the session. Your stream will continue playing.</p>' +
-      '<div id="anon-reg-error" style="display: none; margin-bottom: 12px; padding: 10px 14px; background: #fef2f2; border: 1px solid #fecaca; border-radius: 6px; color: #991b1b; font-size: 13px;"></div>' +
+      '<button id="anon-reg-close-btn" class="modal__close" aria-label="Close registration form">&times;</button>' +
+      '<h2 class="modal__title">Create an account</h2>' +
+      '<p class="modal__intro">Register to participate in the session. Your stream will continue playing.</p>' +
+      '<div id="anon-reg-error" class="modal__error message message--error" role="alert"></div>' +
       '<form id="anon-reg-form">' +
-        '<div style="margin-bottom: 14px;">' +
-          '<label for="anon-reg-name" style="display: block; font-size: 13px; color: #374151; margin-bottom: 4px; font-weight: 500;">Display Name</label>' +
-          '<input type="text" id="anon-reg-name" placeholder="Your name" required style="width: 100%; padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 14px; box-sizing: border-box;">' +
-        '</div>' +
-        '<div style="margin-bottom: 14px;">' +
-          '<label for="anon-reg-email" style="display: block; font-size: 13px; color: #374151; margin-bottom: 4px; font-weight: 500;">Email</label>' +
-          '<input type="email" id="anon-reg-email" placeholder="you@example.com" required style="width: 100%; padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 14px; box-sizing: border-box;">' +
-        '</div>' +
-        '<div style="margin-bottom: 14px;">' +
-          '<label for="anon-reg-password" style="display: block; font-size: 13px; color: #374151; margin-bottom: 4px; font-weight: 500;">Password</label>' +
-          '<input type="password" id="anon-reg-password" placeholder="Min 8 characters" required minlength="8" style="width: 100%; padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 14px; box-sizing: border-box;">' +
-        '</div>' +
-        '<div style="margin-bottom: 20px;">' +
-          '<label for="anon-reg-password-confirm" style="display: block; font-size: 13px; color: #374151; margin-bottom: 4px; font-weight: 500;">Confirm Password</label>' +
-          '<input type="password" id="anon-reg-password-confirm" placeholder="Re-enter password" required minlength="8" style="width: 100%; padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 14px; box-sizing: border-box;">' +
-        '</div>' +
-        '<button type="submit" id="anon-reg-submit-btn" style="width: 100%; padding: 12px; border-radius: 6px; border: none; background: ' + AWS_ORANGE + '; color: #000; font-weight: 600; font-size: 14px; cursor: pointer;">Create Account</button>' +
+        field('anon-reg-name', 'Display name', 'type="text" placeholder="Your name"') +
+        field('anon-reg-email', 'Email', 'type="email" placeholder="you@example.com"') +
+        field('anon-reg-password', 'Password', 'type="password" placeholder="Min 8 characters" minlength="8"') +
+        field('anon-reg-password-confirm', 'Confirm password', 'type="password" placeholder="Re-enter password" minlength="8"') +
+        '<button type="submit" id="anon-reg-submit-btn" class="btn btn--dark btn--block">Create account</button>' +
       '</form>' +
       '<div id="anon-reg-verify-section" style="display: none;">' +
-        '<h3 style="margin: 0 0 8px 0; font-size: 16px; color: #1a202c;">Verify Your Email</h3>' +
-        '<p id="anon-reg-verify-msg" style="margin: 0 0 16px 0; font-size: 13px; color: #6b7280;"></p>' +
-        '<div style="margin-bottom: 14px;">' +
-          '<label for="anon-reg-code" style="display: block; font-size: 13px; color: #374151; margin-bottom: 4px; font-weight: 500;">Verification Code</label>' +
-          '<input type="text" id="anon-reg-code" placeholder="123456" required style="width: 100%; padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 14px; box-sizing: border-box;">' +
-        '</div>' +
-        '<button id="anon-reg-verify-btn" style="width: 100%; padding: 12px; border-radius: 6px; border: none; background: ' + AWS_ORANGE + '; color: #000; font-weight: 600; font-size: 14px; cursor: pointer;">Verify & Join</button>' +
+        '<h3>Verify your email</h3>' +
+        '<p id="anon-reg-verify-msg" class="modal__intro"></p>' +
+        field('anon-reg-code', 'Verification code', 'type="text" placeholder="123456"') +
+        '<button id="anon-reg-verify-btn" class="btn btn--dark btn--block">Verify and join</button>' +
       '</div>';
 
     overlay.appendChild(modal);
@@ -998,7 +971,7 @@ const AnonymousViewer = (() => {
       _showRegistrationError(err.message || 'Registration failed. Please try again.');
       if (submitBtn) {
         submitBtn.disabled = false;
-        submitBtn.textContent = 'Create Account';
+        submitBtn.textContent = 'Create account';
       }
     }
   }
@@ -1050,7 +1023,7 @@ const AnonymousViewer = (() => {
       _showRegistrationError(err.message || 'Verification failed. Please try again.');
       if (verifyBtn) {
         verifyBtn.disabled = false;
-        verifyBtn.textContent = 'Verify & Join';
+        verifyBtn.textContent = 'Verify and join';
       }
     }
   }
@@ -1248,8 +1221,7 @@ const AnonymousViewer = (() => {
     var badge = document.getElementById('anon-viewer-badge');
     if (badge) {
       badge.textContent = 'Registered';
-      badge.style.background = '#065f46';
-      badge.style.color = '#d1fae5';
+      badge.classList.add('room__tag--registered');
     }
 
     // Remove the registration prompt if still visible
