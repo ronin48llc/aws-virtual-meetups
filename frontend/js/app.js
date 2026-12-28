@@ -555,9 +555,8 @@ const App = (() => {
   }
 
   /**
-   * The three sessions with the most sign-ups. GET /events doesn't return
-   * signupCount yet; until it does they all tie, which leaves the API's
-   * order: newest first.
+   * The three sessions with the most sign-ups. Ties keep the API's order,
+   * newest first.
    */
   function popularSessions(events) {
     return events.slice().sort((a, b) => (b.signupCount || 0) - (a.signupCount || 0)).slice(0, 3);

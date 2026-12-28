@@ -33,7 +33,8 @@ E2E, **S** = smoke.
 | Event scheduling (create form, datetime, duration) | Presenter | `presenter schedules an event` | U (event-crud create), M |
 | Event discovery (public event page) | Attendee, Anonymous | `attendee discovers…`, `anonymous visitor can browse` | M |
 | RSVP / sign-up (one-click register) | Attendee | `attendee discovers the event and RSVPs` | U (signup) |
-| Sign-up confirmation email | — | *excluded* (SES sandbox — see below) | U (email templates) |
+| Popular sessions ranked by sign-ups (`signupCount` in the public list) | Attendee | same as RSVP | U (event-crud list), M |
+| Sign-up confirmation email | — | *excluded* (sent, not read — see below) | U (email templates) |
 | Guest sees no other users' emails (privacy) | Anonymous | `anonymous visitor can browse` (asserts absence) | U (token-generator displayName) |
 
 ### During the event
@@ -79,7 +80,7 @@ E2E, **S** = smoke.
 | Recording playback (player renders) | Attendee | same | M (playback), U |
 | Per-language playback caption VTTs (public `/captions/{lang}`, S3-cached) | Attendee | same (fetches `original` + `es`, asserts `WEBVTT`) | U (event-crud captions) |
 | Recording publication → GitHub Pages | — | *excluded* (needs real PAT — see below) | U (publisher) |
-| Recap email with recording link | — | *excluded* (SES sandbox) | U (email templates) |
+| Recap email with recording link | — | *excluded* (needs a real PAT — see below) | U (email templates) |
 | Sign-up stats + RSVP show rate | Presenter | `presenter reviews sign-up stats` | U (signup listing) |
 | Attendance marking (attendedAt) | Presenter | same (API assertion) | U (token-generator attendance) |
 | Engagement metrics (attendees/questions/duration/anonymous viewers) | Presenter | `presenter reviews sign-up stats` (GET `/events/{id}` asserts `metrics.anonymousViewers` ≥ 1 — the anonymous persona's live watch must survive to the stop-time summary) | U (engagement-metrics) |
@@ -93,10 +94,11 @@ E2E, **S** = smoke.
   directly: broadcast, per-lane Amazon Translate fan-out, targeted
   delivery, segment persistence, and the per-language playback VTTs.
   Capture itself is Chrome/Edge-only by design.
-- **Email delivery (confirmation, reminders, live alert, recap)** — SES is
-  in sandbox mode; mail only reaches verified addresses and test personas
-  use `@test.invalid`. Template rendering and the send trigger are unit
-  tested; delivery is a manual check once SES production access lands.
+- **Email delivery (confirmation, reminders, live alert, recap)** — the
+  app really sends these to the test personas, whose addresses are SES
+  mailbox simulator inboxes (accepted, never bounced, not counted against
+  the account). Nothing reads them, so arrival isn't asserted. Template
+  rendering and the send trigger are unit tested.
 - **Recording publication to GitHub Pages** — requires a real GitHub PAT in
   Secrets Manager; the publisher Lambda's logic (metadata, WebVTT, URL) is
   unit tested including the optional-transcript path.
