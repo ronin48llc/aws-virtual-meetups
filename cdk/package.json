@@ -31,7 +31,7 @@
     "@aws-sdk/client-ses": "^3.1047.0",
     "@aws-sdk/lib-dynamodb": "^3.1047.0",
     "@eslint/js": "^9.39.4",
-    "aws-cdk": "^2.1152.0",
+    "aws-cdk": "^2.1149.0",
     "aws-jwt-verify": "^5.1.1",
     "eslint": "^9.39.4",
     "fast-check": "^3.19.0",
