@@ -1,7 +1,7 @@
 'use strict';
 
 const { test, expect } = require('@playwright/test');
-const { installMocks, WS_BASE } = require('../support/mocks');
+const { installMocks, API_BASE, WS_BASE } = require('../support/mocks');
 const { seedAuth } = require('../support/auth');
 const { installSdkDoubles } = require('../support/sdkDoubles');
 const { liveEvent } = require('../fixtures/events');
@@ -26,5 +26,34 @@ test.describe('Live session (attendee)', () => {
     await page.goto('/#/events/' + liveEvent.eventId + '/live');
 
     await expect(page.locator('#live-session-container')).toBeVisible({ timeout: 10_000 });
+  });
+
+  test.describe('with a Spanish browser', () => {
+    test.use({ locale: 'es-MX' });
+
+    for (const [role, label, selected, sent] of [
+      ['attendee', 'Captions', 'es', ['es']],
+      ['presenter', 'Captions: the language you’re speaking', 'en', []],
+    ]) {
+      test(`${role}: captions start in ${selected}`, async ({ page }) => {
+        const languages = [];
+        await installSdkDoubles(page);
+        await installMocks(page, { byId: { [liveEvent.eventId]: liveEvent } });
+        await page.route(`${API_BASE}/events/*/join`, (route) => route.fulfill({
+          json: { role, eventStatus: 'live', stageToken: { token: 'stage-token' } },
+        }));
+        await seedAuth(page, { role: 'member' });
+        await page.routeWebSocket(`${WS_BASE}/**`, (ws) => ws.onMessage((raw) => {
+          const msg = JSON.parse(raw);
+          if (msg.action === 'setCaptionLanguage') languages.push(msg.data.language);
+        }));
+        await page.goto('/#/events/' + liveEvent.eventId + '/live');
+        await expect(page.locator('#caption-language-label')).toHaveText(label);
+        await expect(page.locator('#caption-language-select')).toHaveValue(selected);
+        await expect.poll(() => languages).toEqual(sent);
+        await expect(page.locator('#caption-language-select option[value="original"]'))
+          .toHaveCount(role === 'presenter' ? 0 : 1);
+      });
+    }
   });
 });

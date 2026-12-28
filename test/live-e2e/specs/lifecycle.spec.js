@@ -39,7 +39,8 @@ test.describe('Event lifecycle — presenter / attendee / anonymous', () => {
     // real people on three machines.
     presenter = new Actor(await (await browser.newContext()).newPage(), 'presenter');
     attendee = new Actor(await (await browser.newContext()).newPage(), 'attendee');
-    anon = new Actor(await (await browser.newContext()).newPage(), 'anonymous');
+    // A French browser: captions should reach this guest in French on their own.
+    anon = new Actor(await (await browser.newContext({ locale: 'fr-FR' })).newPage(), 'anonymous');
   });
 
   test.afterAll(async () => {
@@ -244,25 +245,18 @@ test.describe('Event lifecycle — presenter / attendee / anonymous', () => {
     });
     expect(anonCount, 'presenter dashboard should show ≥1 anonymous viewer').toBeGreaterThanOrEqual(1);
 
-    // Anonymous captions: the guest opts into French via the real select in
-    // the live view (AnonymousViewer.setCaptionLanguage exists as a
-    // programmatic fallback, but the select is the surface under test). The
-    // change handler sends the setCaptionLanguage WS action so the server
-    // records the fr lane on the anonymous connection row; give the write a
-    // beat to persist. Together with the attendee's Spanish lane from the
+    // Anonymous captions: the guest touches nothing. Their browser is set to
+    // French, so the page asked for the fr lane when it connected. Together with the attendee's Spanish lane from the
     // earlier caption test — still registered on this same session — the
     // next broadcast fans out to TWO translated lanes at once.
     await anon.page.waitForSelector('#anon-caption-language-select', { timeout: 15000 });
     const placeholder = await anon.page.evaluate(() => {
-      const sel = document.getElementById('anon-caption-language-select');
-      sel.value = 'fr';
-      sel.dispatchEvent(new Event('change', { bubbles: true }));
       // Capture the pre-broadcast caption area text (muted placeholder) so
       // the wait below can't be satisfied by it.
       const el = document.getElementById('anon-caption-text');
       return el ? (el.textContent || '').trim() : '';
     });
-    await sleep(2000);
+    expect(await anon.page.locator('#anon-caption-language-select').inputValue()).toBe('fr');
 
     // The presenter broadcasts an English caption line directly — speech
     // capture stays out of scope here for the same reason as the attendee

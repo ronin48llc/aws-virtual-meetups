@@ -73,7 +73,8 @@
 
 - **Web Speech API** — The presenter's browser transcribes their microphone locally (SpeechRecognition); caption lines are broadcast to all participants over the signaling WebSocket
 - **Browser support** — Chrome and Edge only; browsers without SpeechRecognition (Firefox, Safari) can view captions broadcast by the presenter but cannot generate them
-- **Language selector** — Sets the presenter's local recognition language; captions are broadcast in the language the presenter speaks (server-side translation is not implemented)
+- **Each viewer's own language** — Captions are translated into the language of the viewer's browser (English, Spanish, French, German, Portuguese, Japanese, Korean, Chinese) with Amazon Translate, once per language in use. Viewers can pick another, or the original, and the choice is remembered. Other browser languages get the original
+- **Presenter's language** — The presenter's selector sets the language they're speaking
 
 ## Event Duration
 

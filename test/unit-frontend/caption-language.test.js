@@ -3,8 +3,8 @@
 const { loadModule } = require('./setup/loadModule');
 
 /**
- * Caption lanes: a viewer's language selection must reach the signaling
- * server (setCaptionLanguage WS action) so handleBroadcastCaption can
+ * Caption lanes: a viewer's language (their browser's, or the one they
+ * picked) must reach the signaling server (setCaptionLanguage WS action) so handleBroadcastCaption can
  * translate captions into that lane — and must be re-sent after a WS
  * reconnect, because the server stores captionLang on the connection row
  * and a reconnect creates a brand-new row. Presenters never send it: they
@@ -31,6 +31,7 @@ describe('caption language WS sync', () => {
     FakeWebSocket.instances = [];
     global.WebSocket = FakeWebSocket;
     document.body.innerHTML = '';
+    setBrowserLanguages('it-IT'); // not offered, so nothing is sent by default
     LiveSession = loadModule('live-session.js', 'LiveSession');
   });
 
@@ -63,7 +64,39 @@ describe('caption language WS sync', () => {
     expect(sentActions(ws, 'setCaptionLanguage')).toEqual([]);
   });
 
-  test('initial onopen with no selection made sends nothing (lane defaults server-side)', async () => {
+  test("a viewer gets their browser's language without picking anything", async () => {
+    setBrowserLanguages('es-MX', 'en-US');
+    const ws = await initAs('attendee');
+    ws.onopen();
+    expect(sentActions(ws, 'setCaptionLanguage')).toEqual([
+      { action: 'setCaptionLanguage', eventId: 'evt-1', data: { language: 'es' } },
+    ]);
+  });
+
+  test("the presenter's browser language is never sent", async () => {
+    setBrowserLanguages('es-MX');
+    const ws = await initAs('presenter');
+    ws.onopen();
+    expect(sentActions(ws, 'setCaptionLanguage')).toEqual([]);
+  });
+
+  test('picking a language is remembered for the next session, over the browser language', () => {
+    setBrowserLanguages('es-MX');
+    expect(CaptionLanguage.preferred()).toBe('es');
+    CaptionLanguage.remember('ja');
+    expect(CaptionLanguage.preferred()).toBe('ja');
+    CaptionLanguage.remember('original');
+    expect(CaptionLanguage.preferred()).toBe('original');
+  });
+
+  test('takes the first offered language from the browser list, whatever the region', () => {
+    setBrowserLanguages('it-IT', 'pt-BR', 'en-US');
+    expect(CaptionLanguage.preferred()).toBe('pt');
+    localStorage.setItem('vmup_caption_language', 'klingon');
+    expect(CaptionLanguage.preferred()).toBe('pt');
+  });
+
+  test('an unsupported browser language sends nothing and stays on the original', async () => {
     const ws = await initAs('attendee');
     ws.onopen();
     expect(sentActions(ws, 'setCaptionLanguage')).toEqual([]);

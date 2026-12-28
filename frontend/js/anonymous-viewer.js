@@ -32,7 +32,6 @@ const AnonymousViewer = (() => {
   // Caption lane selection: 'original' shows the presenter's own feed;
   // a language code asks the server to translate into that lane.
   let captionLanguage = 'original';
-  let captionLangSelected = false; // viewer ever picked a translated lane (synced to server)
 
   // --- SessionStorage Keys ---
   const PROMPT_DISMISSED_KEY = 'vm_anon_reg_prompt_dismissed';
@@ -97,6 +96,8 @@ const AnonymousViewer = (() => {
 
       var data = await res.json();
       currentSessionId = data.sessionId;
+
+      captionLanguage = CaptionLanguage.preferred();
 
       // Render the anonymous live UI
       _renderLiveUI(config.eventId);
@@ -224,8 +225,9 @@ const AnonymousViewer = (() => {
             '<div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">' +
               '<span style="font-size: 12px; color: #8b949e;">Captions</span>' +
               '<select id="anon-caption-language-select" data-action="anon-set-caption-language" style="background: ' + SQUID_INK + '; color: #fff; border: 1px solid #30363d; border-radius: 4px; padding: 2px 8px; font-size: 12px;" aria-label="Caption language">' +
-                '<option value="original" selected>Original</option>' +
-                CAPTION_LANGUAGES.map(function(lang) { return '<option value="' + lang.code + '">' + lang.label + '</option>'; }).join('') +
+                [{ code: 'original', label: 'Original' }].concat(CAPTION_LANGUAGES).map(function(lang) {
+                  return '<option value="' + lang.code + '"' + (lang.code === captionLanguage ? ' selected' : '') + '>' + lang.label + '</option>';
+                }).join('') +
               '</select>' +
             '</div>' +
             '<div id="anon-caption-text" style="font-size: 14px; line-height: 1.5; color: #6e7681; font-style: italic;" aria-live="polite" aria-atomic="true">Captions will appear here when the presenter enables them.</div>' +
@@ -382,9 +384,9 @@ const AnonymousViewer = (() => {
       websocket.onopen = function() {
         console.log('AnonymousViewer: WebSocket connected');
         wsReconnectAttempts = 0;
-        // Re-send the caption lane selection: the server stores captionLang
-        // on the connection row, and a reconnect means a brand-new row.
-        if (captionLangSelected) {
+        // Tell the server which language to translate into. It's stored on
+        // the connection row, so every reconnect has to send it again.
+        if (captionLanguage !== 'original') {
           _sendWebSocketMessage('setCaptionLanguage', { language: captionLanguage });
         }
       };
@@ -481,11 +483,7 @@ const AnonymousViewer = (() => {
    */
   function setCaptionLanguage(langCode) {
     captionLanguage = langCode;
-    // The latch survives a dropped socket — onopen re-sends the current
-    // selection after reconnect, once the viewer has ever left 'original'.
-    if (langCode !== 'original') {
-      captionLangSelected = true;
-    }
+    CaptionLanguage.remember(langCode);
     _sendWebSocketMessage('setCaptionLanguage', { language: langCode });
   }
 
@@ -1303,7 +1301,6 @@ const AnonymousViewer = (() => {
     currentFingerprint = null;
     wsReconnectAttempts = 0;
     captionLanguage = 'original';
-    captionLangSelected = false;
   }
 
   // --- Utility ---

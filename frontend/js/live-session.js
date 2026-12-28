@@ -29,8 +29,9 @@ const LiveSession = (() => {
   let currentUserId = null;
   let currentUserEmail = null;
   let isHandRaised = false;
+  // Presenter: the language they speak. Everyone else: the language they read,
+  // or 'original' for untranslated.
   let captionLanguage = 'en';
-  let captionLangSelected = false; // viewer explicitly picked a caption lane (synced to server)
   let isMicEnabled = false;
   let isCameraEnabled = false;
   let isScreenSharing = false;
@@ -119,6 +120,7 @@ const LiveSession = (() => {
 
     applyDarkTheme();
     renderUI();
+    initCaptionLanguage();
     connectWebSocket(config.wsUrl);
 
     // Belt-and-suspenders: if WS is already open (reconnect scenario),
@@ -144,6 +146,24 @@ const LiveSession = (() => {
     if (chatToken) {
       await connectChat();
     }
+  }
+
+  /**
+   * Presenters say which language they speak; everyone else starts in their
+   * own language, sent to the server once the WebSocket opens.
+   */
+  function initCaptionLanguage() {
+    var isPresenter = userRole === 'presenter';
+    captionLanguage = isPresenter ? 'en' : CaptionLanguage.preferred();
+
+    var select = document.getElementById('caption-language-select');
+    if (!select) return;
+    if (!isPresenter && !select.querySelector('[value="original"]')) {
+      select.insertAdjacentHTML('afterbegin', '<option value="original">Original</option>');
+    }
+    select.value = captionLanguage;
+    document.getElementById('caption-language-label').textContent =
+      isPresenter ? 'Captions: the language you’re speaking' : 'Captions';
   }
 
   /**
@@ -322,8 +342,8 @@ const LiveSession = (() => {
             <!-- Captions -->
             <div id="caption-area" style="margin-top: 12px; background: rgba(0,0,0,0.7); border-radius: 8px; padding: 12px 16px; min-height: 48px;">
               <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
-                <span style="font-size: 12px; color: #8b949e;">Captions</span>
-                <select id="caption-language-select" data-action="set-caption-language" style="background: ${SQUID_INK}; color: #fff; border: 1px solid #30363d; border-radius: 4px; padding: 2px 8px; font-size: 12px;" aria-label="Caption language">
+                <label for="caption-language-select" id="caption-language-label" style="font-size: 12px; color: #8b949e;">Captions</label>
+                <select id="caption-language-select" data-action="set-caption-language" style="background: ${SQUID_INK}; color: #fff; border: 1px solid #30363d; border-radius: 4px; padding: 2px 8px; font-size: 12px;">
                   ${CAPTION_LANGUAGES.map(function(lang) { return '<option value="' + lang.code + '"' + (lang.code === 'en' ? ' selected' : '') + '>' + lang.label + '</option>'; }).join('')}
                 </select>
               </div>
@@ -1832,10 +1852,10 @@ const LiveSession = (() => {
       try { speechRecognition.start(); } catch (e) {}
     }
     // Viewers (attendee / co-presenter / speak-granted): sync the selection
-    // to the server so caption fan-out targets this connection's lane. The
-    // latch survives a dropped socket — onopen re-sends it after reconnect.
+    // to the server so caption fan-out targets this connection's lane, and
+    // keep it for their next session.
     if (userRole !== 'presenter') {
-      captionLangSelected = true;
+      CaptionLanguage.remember(langCode);
       sendWebSocketMessage('setCaptionLanguage', { language: langCode });
     }
   }
@@ -2449,9 +2469,9 @@ const LiveSession = (() => {
         if (userRole === 'presenter') {
           requestDashboardState();
         }
-        // Re-send the caption lane selection: the server stores captionLang
-        // on the connection row, and a reconnect means a brand-new row.
-        if (userRole !== 'presenter' && captionLangSelected) {
+        // Tell the server which language to translate into. It's stored on
+        // the connection row, so every reconnect has to send it again.
+        if (userRole !== 'presenter' && captionLanguage !== 'original') {
           sendWebSocketMessage('setCaptionLanguage', { language: captionLanguage });
         }
       };
@@ -2665,12 +2685,9 @@ const LiveSession = (() => {
           }
           break;
         case 'CAPTION':
-          // Exact lane match — or, when the viewer never touched the
-          // selector (latch unset), the original feed: captionLanguage
-          // defaults to 'en', which would otherwise drop everything from a
-          // presenter speaking another language.
-          if (msg.data && (msg.data.language === captionLanguage ||
-              (!captionLangSelected && msg.data.original))) {
+          if (msg.data && (captionLanguage === 'original'
+            ? msg.data.original
+            : msg.data.language === captionLanguage)) {
             displayCaption(msg.data.text);
           }
           break;
