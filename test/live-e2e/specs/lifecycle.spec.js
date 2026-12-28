@@ -110,6 +110,27 @@ test.describe('Event lifecycle — presenter / attendee / anonymous', () => {
     expect(listed.body.events.find((e) => e.eventId === shared.eventId).signupCount).toBe(1);
   });
 
+  test('a member cannot make themselves an organizer', async () => {
+    // Straight to Cognito with the member's own token, as an attacker would.
+    // The role is what every API trusts to decide who can run events.
+    const res = await attendee.page.evaluate(async () => {
+      const r = await fetch('https://cognito-idp.us-east-1.amazonaws.com/', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-amz-json-1.1',
+          'X-Amz-Target': 'AWSCognitoIdentityProviderService.UpdateUserAttributes',
+        },
+        body: JSON.stringify({
+          AccessToken: Auth.getAccessToken(),
+          UserAttributes: [{ Name: 'custom:role', Value: 'organizer' }],
+        }),
+      });
+      return { status: r.status, body: await r.text() };
+    });
+    expect(res.body).toContain('NotAuthorizedException');
+    expect(res.status).toBe(400);
+  });
+
   test('anonymous visitor can browse the event page', async () => {
     await anon.goToEvent(shared.eventId);
     const an = anon.page;

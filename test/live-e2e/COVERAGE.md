@@ -36,6 +36,7 @@ E2E, **S** = smoke.
 | Popular sessions ranked by sign-ups (`signupCount` in the public list) | Attendee | same as RSVP | U (event-crud list), M |
 | Sign-up confirmation email | — | *excluded* (sent, not read — see below) | U (email templates) |
 | Guest sees no other users' emails (privacy) | Anonymous | `anonymous visitor can browse` (asserts absence) | U (token-generator displayName) |
+| Members can't change their own role | Attendee | `a member cannot make themselves an organizer` | U (auth-stack) |
 
 ### During the event
 

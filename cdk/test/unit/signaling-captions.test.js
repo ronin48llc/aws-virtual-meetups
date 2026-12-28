@@ -271,6 +271,19 @@ describe('broadcastCaption language lanes', () => {
     expect(mockSendToConnections).toHaveBeenCalledTimes(3);
   });
 
+  it('refuses oversized text and unknown source languages before translating', async () => {
+    mockGetConnectionsForEvent.mockResolvedValue(MIXED_CONNECTIONS);
+    for (const data of [
+      { text: 'x'.repeat(3001), language: 'en' },
+      { text: { not: 'text' }, language: 'en' },
+      { text: 'Hello', language: 'auto' },
+    ]) {
+      expect((await handler(buildCaptionEvent(data))).statusCode).toBe(400);
+    }
+    expect(mockTranslateSend).not.toHaveBeenCalled();
+    expect((await handler(buildCaptionEvent({ text: 'x'.repeat(3000), language: 'en' }))).statusCode).toBe(200);
+  });
+
   it('still rejects captions from non-presenters', async () => {
     mockGetConnectionsForEvent.mockResolvedValue(MIXED_CONNECTIONS);
 

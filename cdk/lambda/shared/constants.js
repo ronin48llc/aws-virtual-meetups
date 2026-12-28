@@ -105,6 +105,9 @@ const MAX_DESCRIPTION_LENGTH = 5000;
 const MAX_DISPLAY_NAME_LENGTH = 100;
 const MAX_QUESTION_TEXT_LENGTH = 1000;
 const MAX_ANSWER_TEXT_LENGTH = 2000;
+// One spoken segment. Generous for speech, and within Amazon Translate's
+// 10,000-byte request limit for English.
+const MAX_CAPTION_TEXT_LENGTH = 3000;
 
 /**
  * Anonymous session constants.
@@ -137,5 +140,6 @@ module.exports = {
   MAX_DISPLAY_NAME_LENGTH,
   MAX_QUESTION_TEXT_LENGTH,
   MAX_ANSWER_TEXT_LENGTH,
+  MAX_CAPTION_TEXT_LENGTH,
   ANONYMOUS,
 };

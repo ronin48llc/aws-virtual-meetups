@@ -147,6 +147,13 @@ describe('AuthStack', () => {
       });
     });
 
+    test('people can set only their email and name, never their role', () => {
+      // custom:role decides who is an organizer. If it were writable, anyone
+      // could promote themselves with one UpdateUserAttributes call.
+      const [client] = Object.values(template.findResources('AWS::Cognito::UserPoolClient'));
+      expect([...client.Properties.WriteAttributes].sort()).toEqual(['email', 'name']);
+    });
+
     test('creates an App Client without a client secret', () => {
       template.hasResourceProperties('AWS::Cognito::UserPoolClient', {
         GenerateSecret: false,

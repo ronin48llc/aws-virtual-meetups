@@ -355,6 +355,25 @@ describe('GET /events/{id}/captions/{lang}', () => {
       expect(put.params.Key).toBe(`recordings/${EVENT_ID}/captions/es.vtt`);
     });
 
+    it('translates a long session a few segments at a time, keeping them in order', async () => {
+      mockDynamo({ rows: Array.from({ length: 45 }, (_, i) => captionRow(i + 1, `Line ${i}`)) });
+      mockS3CacheMiss();
+      let running = 0;
+      let peak = 0;
+      mockTranslateSend.mockImplementation(async ({ params }) => {
+        peak = Math.max(peak, ++running);
+        await new Promise((r) => setTimeout(r, Math.random() * 4));
+        running--;
+        return { TranslatedText: params.Text.replace('Line', 'Linea') };
+      });
+
+      const result = await handler(buildCaptionsRequest('es'));
+      mockTranslateSend.mockReset();
+
+      expect(peak).toBeLessThanOrEqual(10);
+      expect(result.body.match(/Linea \d+/g)).toEqual(Array.from({ length: 45 }, (_, i) => `Linea ${i}`));
+    });
+
     it('falls back to original text on Translate failure and skips the S3 cache write', async () => {
       mockDynamo({ rows: [captionRow(1, 'Hello')] });
       mockS3CacheMiss();

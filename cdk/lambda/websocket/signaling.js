@@ -21,7 +21,7 @@ const { broadcast, getConnectionsForEvent, sendToConnections } = require('./broa
 const { checkRateLimit } = require('./rate-limiter');
 const { checkConnectionAuth } = require('./auth-check');
 const { buildEventPK, buildHandSK, buildQuestionSK, chunk } = require('../shared/dynamo-utils');
-const { KEY_PREFIX, SK, SESSION_ROLE, QUESTION_STATUS, MAX_DISPLAY_NAME_LENGTH, MAX_QUESTION_TEXT_LENGTH, MAX_ANSWER_TEXT_LENGTH } = require('../shared/constants');
+const { KEY_PREFIX, SK, SESSION_ROLE, QUESTION_STATUS, MAX_DISPLAY_NAME_LENGTH, MAX_QUESTION_TEXT_LENGTH, MAX_ANSWER_TEXT_LENGTH, MAX_CAPTION_TEXT_LENGTH } = require('../shared/constants');
 
 // @aws-sdk/client-translate ships with the nodejs20 Lambda runtime (functions
 // deploy via Code.fromAsset, unbundled) but is not a local devDependency.
@@ -2065,6 +2065,12 @@ async function handleBroadcastCaption(eventId, body, connectionId) {
 
   if (!text || !language) {
     return { statusCode: 400, body: 'text and language are required' };
+  }
+  if (typeof text !== 'string' || text.length > MAX_CAPTION_TEXT_LENGTH) {
+    return { statusCode: 400, body: `caption text must be <= ${MAX_CAPTION_TEXT_LENGTH} characters` };
+  }
+  if (!CAPTION_LANGUAGE_CODES.has(language)) {
+    return { statusCode: 400, body: 'Unsupported caption language' };
   }
 
   // Verify sender is a presenter

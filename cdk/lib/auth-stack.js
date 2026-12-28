@@ -144,6 +144,11 @@ class AuthStack extends Stack {
       accessTokenValidity: Duration.hours(1),
       refreshTokenValidity: Duration.days(14),
       disableOAuth: true,
+      // What people may set on their OWN account, at sign-up or later. Without
+      // this list the default includes custom:role, which every API trusts to
+      // decide who is an organizer. Never add custom attributes here.
+      writeAttributes: new cognito.ClientAttributes()
+        .withStandardAttributes({ email: true, fullname: true }),
     });
 
     // Identity Pool linked to User Pool
