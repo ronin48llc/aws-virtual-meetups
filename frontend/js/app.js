@@ -20,6 +20,14 @@ const App = (() => {
   // can't work here because the hash is the route.
   const HOME_SECTIONS = { '/sessions': 'sessions', '/host': 'host' };
 
+  // Where people who want to host get in touch. The second link opens a new
+  // issue with the questions we'd ask anyway already in it.
+  const GITHUB_URL = 'https://github.com/ronin48llc/aws-virtual-meetups';
+  const HOST_REQUEST_URL = GITHUB_URL + '/issues/new?' + new URLSearchParams({
+    title: 'Host a session',
+    body: 'User group:\nTopic:\nSpeaker:\nDates that work:\n',
+  });
+
   // --- Route definitions ---
 
   function defineRoutes() {
@@ -440,7 +448,10 @@ const App = (() => {
           <h2 id="host-title">Bring your user group</h2>
           <div class="host__copy">
             <p>Registration, event pages, reminders, and the live room are already here: chat, Q&amp;A, raised hands, captions, and a recording afterward. Your group brings the speaker.</p>
-            <a class="btn btn--dark" href="#/manage">Host a session</a>
+            ${isOrganizer()
+              ? '<a class="btn btn--dark" href="#/manage">Host a session</a>'
+              : `<p>Find <a href="${GITHUB_URL}">our page on GitHub</a> and contact us there.</p>
+            <a class="btn btn--dark" href="${escapeHtml(HOST_REQUEST_URL)}">Host a session</a>`}
           </div>
         </section>
       </div>
@@ -1196,7 +1207,7 @@ const App = (() => {
         <div class="page-content">
           <div class="container text-center">
             <h1>Manage Events</h1>
-            <p class="text-muted mt-md">Only organizers can manage events. Contact an admin to upgrade your account.</p>
+            <p class="text-muted mt-md">Only organizers can manage events. To become one, <a href="${escapeHtml(HOST_REQUEST_URL)}">contact us on GitHub</a>.</p>
             <a href="#/" class="btn btn--primary mt-lg">Go Home</a>
           </div>
         </div>

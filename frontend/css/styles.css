@@ -767,6 +767,12 @@ h4 { font-size: var(--font-size-lg); }
   gap: 40px 72px;
 }
 
+.host__copy p a {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: underline;
+}
+
 .host__copy {
   display: flex;
   flex-direction: column;

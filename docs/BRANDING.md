@@ -26,6 +26,7 @@ To rebrand the platform, you need to change values in **4 files**:
 | Browser tab title | `frontend/index.html` | `<title>` tag |
 | Meta description | `frontend/index.html` | `<meta name="description">` |
 | Nav bar brand | `frontend/index.html` | `.nav__brand` link |
+| Contact link for hosts | `frontend/js/app.js` | `GITHUB_URL` |
 | Email subject prefix | `cdk/lambda/email-sender/templates.js` | `PLATFORM_NAME` constant |
 | Email header | `cdk/lambda/email-sender/templates.js` | `PLATFORM_NAME` in `wrapHtml()` |
 | Email footer | `cdk/lambda/email-sender/templates.js` | `PLATFORM_NAME` in `textFooter()` |

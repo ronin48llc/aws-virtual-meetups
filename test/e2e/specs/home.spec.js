@@ -21,7 +21,6 @@ test.describe('Home / session list', () => {
     await expect(
       page.getByRole('heading', { name: 'A user group you can attend from the couch', level: 1 })
     ).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Host a session' })).toHaveAttribute('href', '#/manage');
     await expect(page.locator('footer')).toContainText('not by Amazon Web Services');
   });
 
@@ -154,11 +153,28 @@ test.describe('Home / session list', () => {
     await expect(page.locator('#popular-list .session__title')).toHaveText(['Past Summit', 'Live Keynote', 'IAM Foundations']);
   });
 
-  test('organizers get a Create event button, members do not', async ({ page, browser }) => {
+  test('"Host a session" opens a started GitHub issue for visitors and members', async ({ page }) => {
+    await installMocks(page, { events: homeEvents });
+    await page.goto('/');
+    const repo = 'https://github.com/ronin48llc/aws-virtual-meetups';
+    await expect(page.getByRole('link', { name: 'our page on GitHub' })).toHaveAttribute('href', repo);
+    const href = await page.getByRole('link', { name: 'Host a session' }).getAttribute('href');
+    expect(href.startsWith(repo + '/issues/new?')).toBe(true);
+    expect(new URL(href).searchParams.get('title')).toBe('Host a session');
+    expect(new URL(href).searchParams.get('body')).toContain('User group:\nTopic:');
+
+    await seedAuth(page, { role: 'member' });
+    await page.goto('/#/manage');
+    await page.reload();
+    await expect(page.getByRole('link', { name: 'contact us on GitHub' })).toHaveAttribute('href', href);
+  });
+
+  test('organizers can create and host directly, members do not get the button', async ({ page, browser }) => {
     await installMocks(page, { events: homeEvents });
     await seedAuth(page, { role: 'organizer' });
     await page.goto('/');
     await expect(page.getByRole('link', { name: 'Create event' })).toHaveAttribute('href', '#/manage');
+    await expect(page.getByRole('link', { name: 'Host a session' })).toHaveAttribute('href', '#/manage');
 
     const member = await browser.newPage();
     await installMocks(member, { events: homeEvents });
