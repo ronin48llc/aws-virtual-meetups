@@ -74,6 +74,9 @@ class AuthStack extends Stack {
           fromEmail: `noreply@${domainName}`,
           fromName: 'AWS Virtual Meetups',
           sesRegion: this.region,
+          // SES verifies the domain, not this address. Without this, Cognito
+          // is pointed at an identity that doesn't exist.
+          sesVerifiedDomain: domainName,
         })
         : undefined,
       // Advanced Security Features — adaptive authentication and compromised credential detection

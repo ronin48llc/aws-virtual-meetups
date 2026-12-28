@@ -311,6 +311,8 @@ describe('SES email configuration gate', () => {
         From: 'AWS Virtual Meetups <noreply@example.com>',
       },
     });
+    const [pool] = Object.values(template.findResources('AWS::Cognito::UserPool'));
+    expect(JSON.stringify(pool.Properties.EmailConfiguration.SourceArn)).toMatch(/:identity\/example\.com"/);
   });
 
   test('sesEmailEnabled without domainName refuses to synth', () => {
