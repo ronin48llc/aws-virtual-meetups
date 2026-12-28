@@ -91,7 +91,7 @@
 - **HLS format** — HTTP Live Streaming with `.m3u8` manifest and `.ts` segments
 - **CloudFront delivery** — Recordings served via CDN with CORS headers
 - **HLS.js playback** — Browser-based player for recording playback
-- **S3 lifecycle** — Recordings transition to IA (30 days) then Glacier (90 days)
+- **S3 lifecycle** — Recordings transition to IA (30 days) and stay playable
 - **Recording metadata** — Duration, participant count, and timestamps stored in DynamoDB
 - **Publication pipeline** — Automatic GitHub Pages publication via EventBridge + Lambda
 

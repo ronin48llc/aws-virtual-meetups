@@ -348,14 +348,12 @@ graph LR
 
     subgraph "Lifecycle"
         IA[S3 IA<br/>After 30 days]
-        GLACIER[S3 Glacier<br/>After 90 days]
     end
 
     STAGE --> COMP
     COMP --> S3
     S3 --> CF
     S3 --> IA
-    IA --> GLACIER
 ```
 
 Recording format: HLS (HTTP Live Streaming) with `.m3u8` manifest and `.ts` segments, served via CloudFront with CORS headers for cross-origin playback.
