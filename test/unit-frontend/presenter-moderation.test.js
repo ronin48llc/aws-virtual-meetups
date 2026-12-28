@@ -155,7 +155,7 @@ describe('presenter dashboard moderation controls', () => {
 
     // Server confirms — button flips to the active/unmute state.
     ws._message({ type: 'GLOBAL_AUDIO_MUTE', data: { globalAudioMute: true } });
-    expect(audioBtn.textContent).toBe('🔇 Unmute All Audio');
+    expect(audioBtn.textContent).toBe('Unmute all audio');
 
     // Second click toggles back off.
     click(audioBtn);
@@ -165,7 +165,7 @@ describe('presenter dashboard moderation controls', () => {
       data: { enabled: false },
     });
     ws._message({ type: 'GLOBAL_AUDIO_MUTE', data: { globalAudioMute: false } });
-    expect(audioBtn.textContent).toBe('🔇 Mute All Audio');
+    expect(audioBtn.textContent).toBe('Mute all audio');
 
     click(videoBtn);
     expect(lastSent(ws)).toEqual({
@@ -174,7 +174,7 @@ describe('presenter dashboard moderation controls', () => {
       data: { enabled: true },
     });
     ws._message({ type: 'GLOBAL_VIDEO_MUTE', data: { globalVideoMute: true } });
-    expect(videoBtn.textContent).toBe('📷 Enable All Video');
+    expect(videoBtn.textContent).toBe('Enable all video');
   });
 
   test('message-all-attendees form sends sendGroupMessage and the GROUP_MESSAGE broadcast renders in chat', async () => {

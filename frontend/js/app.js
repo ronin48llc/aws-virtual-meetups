@@ -246,11 +246,11 @@ const App = (() => {
 
     if (mode === 'signup') {
       modal.innerHTML = `
-        <h2 class="modal__title">Create Account</h2>
-        <div class="modal__error" id="auth-error"></div>
+        <h2 class="modal__title">Create an account</h2>
+        <div class="modal__error message message--error" id="auth-error" role="alert"></div>
         <form id="auth-form" data-action="signup">
           <div class="form-group">
-            <label for="auth-name">Display Name</label>
+            <label for="auth-name">Display name</label>
             <input type="text" id="auth-name" class="form-input" placeholder="Your name" required>
           </div>
           <div class="form-group">
@@ -262,22 +262,22 @@ const App = (() => {
             <input type="password" id="auth-password" class="form-input" placeholder="Min 8 characters" required minlength="8">
           </div>
           <div class="form-group">
-            <label for="auth-password-confirm">Confirm Password</label>
+            <label for="auth-password-confirm">Confirm password</label>
             <input type="password" id="auth-password-confirm" class="form-input" placeholder="Re-enter password" required minlength="8">
           </div>
-          <button type="submit" class="btn btn--primary" style="width: 100%;">Sign Up</button>
+          <button type="submit" class="btn btn--dark btn--block">Sign up</button>
         </form>
         <div class="modal__toggle">
-          Already have an account? <a data-action="show-auth-modal" data-mode="signin">Sign In</a>
+          Already have an account? <button type="button" class="link" data-action="show-auth-modal" data-mode="signin">Sign in</button>
         </div>
-        <div class="mt-md text-center">
-          <button class="btn btn--sm" data-action="hide-auth-modal">Cancel</button>
+        <div class="modal__toggle">
+          <button type="button" class="link" data-action="hide-auth-modal">Cancel</button>
         </div>
       `;
     } else {
       modal.innerHTML = `
-        <h2 class="modal__title">Sign In</h2>
-        <div class="modal__error" id="auth-error"></div>
+        <h2 class="modal__title">Sign in</h2>
+        <div class="modal__error message message--error" id="auth-error" role="alert"></div>
         <form id="auth-form" data-action="signin">
           <div class="form-group">
             <label for="auth-email">Email</label>
@@ -287,16 +287,16 @@ const App = (() => {
             <label for="auth-password">Password</label>
             <input type="password" id="auth-password" class="form-input" placeholder="Your password" required>
           </div>
-          <button type="submit" class="btn btn--primary" style="width: 100%;">Sign In</button>
+          <button type="submit" class="btn btn--dark btn--block">Sign in</button>
         </form>
-        <div class="modal__toggle" style="margin-top: 8px;">
-          <a data-action="show-forgot-password" style="cursor: pointer;">Forgot Password?</a>
+        <div class="modal__toggle">
+          <button type="button" class="link" data-action="show-forgot-password">Forgot password?</button>
         </div>
         <div class="modal__toggle">
-          Don't have an account? <a data-action="show-auth-modal" data-mode="signup">Sign Up</a>
+          Don't have an account? <button type="button" class="link" data-action="show-auth-modal" data-mode="signup">Sign up</button>
         </div>
-        <div class="mt-md text-center">
-          <button class="btn btn--sm" data-action="hide-auth-modal">Cancel</button>
+        <div class="modal__toggle">
+          <button type="button" class="link" data-action="hide-auth-modal">Cancel</button>
         </div>
       `;
     }
@@ -349,18 +349,18 @@ const App = (() => {
       const modal = document.getElementById('auth-modal');
       if (modal) {
         modal.innerHTML = `
-          <h2 class="modal__title">Verify Email</h2>
-          <p class="text-center mb-md">We sent a verification code to <strong>${escapeHtml(email)}</strong>. Enter it below to complete sign-up.</p>
-          <div class="modal__error" id="auth-error"></div>
+          <h2 class="modal__title">Check your email</h2>
+          <p class="modal__intro">We sent a verification code to <strong>${escapeHtml(email)}</strong>. Enter it below to complete sign-up.</p>
+          <div class="modal__error message message--error" id="auth-error" role="alert"></div>
           <form data-action="confirm-signup" data-email="${escapeHtml(email)}">
             <div class="form-group">
-              <label for="auth-code">Verification Code</label>
+              <label for="auth-code">Verification code</label>
               <input type="text" id="auth-code" class="form-input" placeholder="123456" required>
             </div>
-            <button type="submit" class="btn btn--primary" style="width: 100%;">Verify</button>
+            <button type="submit" class="btn btn--dark btn--block">Verify</button>
           </form>
-          <div class="mt-md text-center">
-            <button class="btn btn--sm" data-action="hide-auth-modal">Cancel</button>
+          <div class="modal__toggle">
+            <button type="button" class="link" data-action="hide-auth-modal">Cancel</button>
           </div>
         `;
       }
@@ -656,151 +656,192 @@ const App = (() => {
     setTimeout(function() { loadEventDetail(params.id); }, 0);
 
     return `
-      <div class="page-content">
-        <div class="container">
-          <div class="card" style="max-width: 700px; margin: 0 auto;" id="event-detail-card">
-            <p class="card__description">Loading event...</p>
-          </div>
-        </div>
+      <div class="event" id="event-detail-card">
+        <section class="event__head"><p role="status">Loading event…</p></section>
       </div>
     `;
+  }
+
+  /**
+   * "Wednesday, December 30, 2026, 5:00 PM EST"
+   */
+  function longDateTime(iso) {
+    return new Date(iso).toLocaleString('en-US', {
+      weekday: 'long', month: 'long', day: 'numeric', year: 'numeric',
+      hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
+    });
+  }
+
+  /**
+   * When an event ends: only the time if it's the day it started.
+   */
+  function endTime(evt) {
+    const end = new Date(evt.scheduledEnd);
+    const sameDay = evt.scheduledStart && new Date(evt.scheduledStart).toDateString() === end.toDateString();
+    return sameDay
+      ? end.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })
+      : longDateTime(evt.scheduledEnd);
+  }
+
+  /**
+   * "3h 20m", or "4d 6h" from two days out.
+   */
+  function formatCountdown(seconds) {
+    const hours = Math.floor(seconds / 3600);
+    if (hours >= 48) return Math.floor(hours / 24) + 'd ' + (hours % 24) + 'h';
+    return hours + 'h ' + Math.floor((seconds % 3600) / 60) + 'm';
+  }
+
+  function eventStatus(evt) {
+    if (evt.status === 'cancelled') return '<p class="session__status">Cancelled</p>';
+    const phase = sessionPhase(evt);
+    if (phase === 'live') {
+      return `<p class="session__status session__status--live">${evt.status === 'live' ? 'Live now' : 'Starting soon'}</p>`;
+    }
+    if (phase === 'upcoming') return '<p class="session__status">Upcoming</p>';
+    return evt.status === 'scheduled' ? '' : '<p class="session__status">Ended</p>';
+  }
+
+  /**
+   * A definition list. Rows whose value is empty are left out.
+   */
+  function renderPairs(rows, listClass, rowClass) {
+    return `<dl class="${listClass}">` + rows.filter((row) => row[1]).map(([label, value]) =>
+      `<div class="${rowClass}"><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join('') + '</dl>';
+  }
+
+  function renderFacts(rows) {
+    return renderPairs(rows, 'facts', 'facts__row');
+  }
+
+  function renderEventStats(metrics) {
+    const rows = [
+      ['attendees', String(metrics.totalAttendees || 0)],
+      ['questions asked', String(metrics.totalQuestions || 0)],
+    ];
+    if (typeof metrics.anonymousViewers === 'number') {
+      rows.push(['anonymous viewers', String(metrics.anonymousViewers)]);
+    }
+    if (metrics.durationSeconds) {
+      rows.push(['duration', formatDurationMinutes(Math.floor(metrics.durationSeconds / 60)) || '0m']);
+    }
+    return `
+      <section class="event__section">
+        <h2>Event stats</h2>
+        ${renderPairs(rows, 'stats', 'stats__item')}
+      </section>`;
+  }
+
+  function renderRegistration(eventId) {
+    return `
+      <section class="host" aria-labelledby="register-title">
+        <h2 id="register-title">Register</h2>
+        <div class="host__copy">
+          ${Auth.isAuthenticated()
+            ? `<div id="signup-message" class="message" role="status" style="display: none;"></div>
+          <p>Signed in as ${escapeHtml(Auth.getCurrentUser().email || '')}</p>
+          <button class="btn btn--dark" data-action="event-signup" data-event-id="${escapeHtml(eventId)}">Register for this event</button>`
+            : `<p>Sign in to register for this event and receive updates.</p>
+          <button class="btn btn--dark" data-action="show-auth-modal" data-mode="signin">Sign in to register</button>`}
+        </div>
+      </section>`;
+  }
+
+  function renderRecording(body) {
+    return `<section class="event__section event__section--white"><h2>Recording</h2>${body}</section>`;
+  }
+
+  /**
+   * The recording, for everyone, signed in or not. The caption menu stays
+   * hidden until initCaptionSelector() finds that captions exist.
+   */
+  function renderPlayer() {
+    const languages = CAPTION_LANGUAGES.map((lang) => `<option value="${lang.code}">${lang.label}</option>`).join('');
+    return renderRecording(`
+      <div class="player">
+        <video id="recording-player" class="player__video" controls crossorigin="anonymous" playsinline></video>
+        <div id="caption-selector-wrap" class="player__captions" style="display: none;">
+          <label for="caption-language-select">Captions</label>
+          <select id="caption-language-select" class="room__select"><option value="">Off</option><option value="original">Original</option>${languages}</select>
+        </div>
+      </div>`);
+  }
+
+  function startPlayer(playbackUrl, eventId) {
+    const video = document.getElementById('recording-player');
+    if (video && window.Hls && Hls.isSupported()) {
+      const hls = new Hls();
+      hls.loadSource(playbackUrl);
+      hls.attachMedia(video);
+    } else if (video) {
+      video.src = playbackUrl;
+    }
+    initCaptionSelector(video, eventId);
   }
 
   /**
    * Load event details from API and render the detail page.
    */
   async function loadEventDetail(eventId) {
-    var container = document.getElementById('event-detail-card');
+    const container = document.getElementById('event-detail-card');
     if (!container) return;
 
     try {
-      var apiBase = window.API_BASE_URL || '/api';
-      var res = await fetch(apiBase + '/events/' + encodeURIComponent(eventId));
+      const res = await fetch((window.API_BASE_URL || '/api') + '/events/' + encodeURIComponent(eventId));
       if (!res.ok) throw new Error('Event not found');
-      var evt = await res.json();
+      const evt = await res.json();
 
-      var startDate = evt.scheduledStart ? new Date(evt.scheduledStart).toLocaleString() : 'TBD';
-      var statusBadge = evt.status === 'live' ? 'badge--live' : (evt.status === 'ended' ? 'badge--ended' : 'badge--upcoming');
-      var statusLabel = evt.status || 'scheduled';
+      const is = (state) => evt.displayMode === state || evt.status === state;
+      const joinable = is('live') || is('staging');
+      const over = is('ended') || is('cancelled');
+      const playbackUrl = evt.hlsPlaybackUrl || evt.recordingUrl;
+      const showPlayer = !joinable && is('ended') && evt.recordingStatus !== 'processing' && playbackUrl;
 
-      // Shareable URL
-      var shareUrl = window.location.origin + '/#/events/' + eventId;
-
-      var html = '<span class="badge ' + statusBadge + '">' + escapeHtml(statusLabel) + '</span>' +
-        '<h1 class="card__title mt-sm">' + escapeHtml(evt.title || 'Untitled Event') + '</h1>' +
-        '<p class="card__meta">' + escapeHtml(startDate) + '</p>';
-
-      // Show scheduled end time and duration when present
-      if (evt.scheduledEnd) {
-        var endDate = new Date(evt.scheduledEnd).toLocaleString();
-        html += '<p class="card__meta" style="color: #555;">Ends: ' + escapeHtml(endDate) + '</p>';
-      }
-      if (evt.durationMinutes) {
-        html += '<p class="card__meta" style="color: #555;">Duration: ' + escapeHtml(formatDurationMinutes(evt.durationMinutes)) + '</p>';
-      }
-
-      html += '<p class="card__description">' + escapeHtml(evt.description || '') + '</p>';
-
-      // Shareable link — subtle, with copy button
-      html += '<div class="mt-sm" style="font-size: 12px; color: #6b7280;">' +
-        '<button class="btn btn--sm btn--outline" data-action="copy-share-link" data-share-url="' + escapeHtml(shareUrl) + '" style="font-size: 11px;">📋 Share Link</button>' +
-      '</div>';
-
-      // Show content based on status
-      // Engagement metrics section for ended/published events
-      if (evt.metrics) {
-        var metricsHtml = '<div class="mt-md" style="padding: 12px 16px; background: #f8f9fa; border-radius: 8px; border: 1px solid #e1e4e8;">';
-        metricsHtml += '<h4 style="margin: 0 0 8px 0; font-size: 14px; color: #24292f;">Event Stats</h4>';
-        metricsHtml += '<div style="display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; color: #57606a;">';
-        metricsHtml += '<span>👥 ' + (evt.metrics.totalAttendees || 0) + ' attendees</span>';
-        metricsHtml += '<span>❓ ' + (evt.metrics.totalQuestions || 0) + ' questions asked</span>';
-        if (typeof evt.metrics.anonymousViewers === 'number') {
-          metricsHtml += '<span>👤 ' + evt.metrics.anonymousViewers + ' anonymous viewers</span>';
-        }
-        if (evt.metrics.durationSeconds) {
-          var durH = Math.floor(evt.metrics.durationSeconds / 3600);
-          var durM = Math.floor((evt.metrics.durationSeconds % 3600) / 60);
-          var durStr = durH > 0 ? durH + 'h ' + durM + 'm' : durM + 'm';
-          metricsHtml += '<span>⏱️ Duration: ' + durStr + '</span>';
-        }
-        metricsHtml += '</div></div>';
-        html += metricsHtml;
-      }
-
-      // Registration section — unified with auth
-      var registrationSection = '';
-      if (Auth.isAuthenticated()) {
-        // User is signed in — one-click register
-        registrationSection = '<div class="mt-lg">' +
-          '<h3>Register</h3>' +
-          '<div id="signup-message" style="display:none; margin-top:8px; padding:8px 12px; border-radius:4px;"></div>' +
-          '<p class="mt-sm text-muted">Signed in as ' + escapeHtml(Auth.getCurrentUser().email || '') + '</p>' +
-          '<button class="btn btn--primary mt-md" data-action="event-signup" data-event-id="' + escapeHtml(eventId) + '">Register for this Event</button>' +
-        '</div>';
-      } else {
-        // Not signed in — prompt to sign in
-        registrationSection = '<div class="mt-lg">' +
-          '<h3>Register</h3>' +
-          '<p class="mt-sm text-muted">Sign in to register for this event and receive updates.</p>' +
-          '<button class="btn btn--primary mt-md" data-action="show-auth-modal" data-mode="signin">Sign In to Register</button>' +
-        '</div>';
-      }
-
-      if (evt.displayMode === 'live' || evt.status === 'live' || evt.displayMode === 'staging' || evt.status === 'staging') {
-        html += '<div class="mt-lg">' +
-          '<a href="#/events/' + eventId + '/live" class="btn btn--primary">Join Live Session</a>' +
-        '</div>';
-        html += registrationSection;
-      } else if (evt.displayMode === 'ended' || evt.status === 'ended') {
+      let note = '';
+      let recording = '';
+      if (!joinable && is('ended')) {
         if (evt.recordingStatus === 'processing') {
-          html += '<div class="mt-lg"><h3>Recording</h3>' +
-            '<p class="text-muted mt-sm">The recording is still processing. Check back in a few minutes.</p></div>';
-        } else if (evt.recordingUrl || evt.hlsPlaybackUrl) {
-          var playbackUrl = evt.hlsPlaybackUrl || evt.recordingUrl;
-          // Caption language options — hidden until the probe confirms captions exist
-          var captionOptions = '<option value="">Off</option><option value="original">Original</option>';
-          for (var ci = 0; ci < CAPTION_LANGUAGES.length; ci++) {
-            captionOptions += '<option value="' + CAPTION_LANGUAGES[ci].code + '">' + CAPTION_LANGUAGES[ci].label + '</option>';
-          }
-          // Show recording player for everyone (authenticated or anonymous)
-          html += '<div class="mt-lg"><h3>Recording</h3>'
-            + '<div style="background: #0d1117; border-radius: 8px; overflow: hidden; margin-top: 12px;">'
-            + '<video id="recording-player" controls crossorigin="anonymous" style="width: 100%; max-height: 480px;" playsinline></video>'
-            + '</div>'
-            + '<div id="caption-selector-wrap" style="display: none; margin-top: 8px; font-size: 13px; color: #57606a;">'
-            + '<label for="caption-language-select" style="margin-right: 8px;">Captions:</label>'
-            + '<select id="caption-language-select">' + captionOptions + '</select>'
-            + '</div></div>';
-          // Initialize HLS.js after render
-          setTimeout(function() {
-            var video = document.getElementById('recording-player');
-            if (video && window.Hls && Hls.isSupported()) {
-              var hls = new Hls();
-              hls.loadSource(playbackUrl);
-              hls.attachMedia(video);
-            } else if (video) {
-              video.src = playbackUrl;
-            }
-            initCaptionSelector(video, eventId);
-          }, 100);
+          recording = renderRecording('<p>The recording is still processing. Check back in a few minutes.</p>');
+        } else if (playbackUrl) {
+          recording = renderPlayer();
         } else {
-          html += '<div class="mt-lg"><p class="text-muted">This event has ended. A recording may be available shortly.</p></div>';
+          note = '<p><strong>This event has ended. A recording may be available shortly.</strong></p>';
         }
-      } else if (evt.displayMode === 'cancelled' || evt.status === 'cancelled') {
-        html += '<div class="mt-lg"><p class="text-muted">This event was cancelled.</p></div>';
-      } else {
-        // Scheduled — show countdown + registration
-        if (evt.countdown && evt.countdown > 0) {
-          var hours = Math.floor(evt.countdown / 3600);
-          var mins = Math.floor((evt.countdown % 3600) / 60);
-          html += '<p class="mt-md" style="color: #FF9900; font-weight: 600;">Starts in ' + hours + 'h ' + mins + 'm</p>';
-        }
-        html += registrationSection;
+      } else if (!joinable && is('cancelled')) {
+        note = '<p><strong>This event was cancelled.</strong></p>';
       }
 
-      container.innerHTML = html;
+      container.innerHTML = `
+        <section class="event__head">
+          <div class="event__copy">
+            ${eventStatus(evt)}
+            <h1>${escapeHtml(evt.title || 'Untitled event')}</h1>
+            <p class="event__description">${escapeHtml(evt.description || '')}</p>
+            ${note}
+            <div class="hero__actions">
+              ${joinable ? `<a href="#/events/${escapeHtml(eventId)}/live" class="btn btn--dark">Join live session</a>` : ''}
+              <button class="btn btn--outline" data-action="copy-share-link" data-share-url="${escapeHtml(window.location.origin + '/#/events/' + eventId)}">Share link</button>
+            </div>
+          </div>
+          ${renderFacts([
+            ['Starts', evt.scheduledStart ? longDateTime(evt.scheduledStart) : 'TBD'],
+            ['Ends', evt.scheduledEnd && endTime(evt)],
+            ['Duration', formatDurationMinutes(evt.durationMinutes)],
+            ['Starts in', !joinable && !over && evt.countdown > 0 && formatCountdown(evt.countdown)],
+          ])}
+        </section>
+        ${recording}
+        ${evt.metrics ? renderEventStats(evt.metrics) : ''}
+        ${over && !joinable ? '' : renderRegistration(eventId)}
+      `;
+      if (showPlayer) startPlayer(playbackUrl, eventId);
     } catch (err) {
-      container.innerHTML = '<p style="color: #e63946;">Failed to load event: ' + escapeHtml(err.message) + '</p>';
+      container.innerHTML = `
+        <div class="notice">
+          <h1>This event didn’t load</h1>
+          <p>Failed to load event: ${escapeHtml(err.message)}</p>
+          <a class="btn btn--dark" href="#/sessions">See the sessions</a>
+        </div>`;
     }
   }
 
@@ -895,9 +936,8 @@ const App = (() => {
       if (res.ok || res.status === 201) {
         if (msgEl) {
           msgEl.style.display = 'block';
-          msgEl.style.background = '#d4edda';
-          msgEl.style.color = '#155724';
-          msgEl.textContent = '✓ Registered! You will receive updates about this event.';
+          msgEl.classList.remove('message--error');
+          msgEl.textContent = 'Registered! You will receive updates about this event.';
         }
         // Hide the register button
         var btn = formEvent && formEvent.target;
@@ -909,67 +949,65 @@ const App = (() => {
     } catch (err) {
       if (msgEl) {
         msgEl.style.display = 'block';
-        msgEl.style.background = '#f8d7da';
-        msgEl.style.color = '#721c24';
+        msgEl.classList.add('message--error');
         msgEl.textContent = err.message || 'Registration failed. Please try again.';
       }
     }
   }
 
+  /**
+   * A page that is only a message, with at most one thing to do next.
+   */
+  function noticePage(title, body) {
+    return `<div class="notice"><h1>${title}</h1>${body}</div>`;
+  }
+
   function WaitingRoomPage(params) {
-    return `
-      <div class="page-content">
-        <div class="container">
-          <div class="waiting-room">
-            <h1>Waiting Room</h1>
-            <p class="text-muted mt-sm">Event: ${escapeHtml(params.id)}</p>
-            <div class="waiting-room__countdown" id="countdown">--:--:--</div>
-            <p class="text-muted">The session will begin shortly. You'll be redirected automatically when the presenter starts.</p>
-            <div class="mt-lg">
-              <div class="card" style="max-width: 500px; margin: 0 auto;">
-                <h4>💡 Did you know?</h4>
-                <p class="card__description mt-sm">AWS has over 400+ user groups worldwide, connecting cloud enthusiasts in local communities.</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    `;
+    return noticePage('Waiting room', `
+      <p>Event: ${escapeHtml(params.id)}</p>
+      <h2 id="countdown">--:--:--</h2>
+      <p>The session will begin shortly. You'll be redirected automatically when the presenter starts.</p>
+      <div class="message">
+        <h3>Did you know?</h3>
+        <p>AWS has over 400+ user groups worldwide, connecting cloud enthusiasts in local communities.</p>
+      </div>`);
   }
 
   function LiveSessionPage(params) {
     // Auto-join the live session after render
     setTimeout(function() { joinLiveSession(params.id); }, 0);
 
-    // For unauthenticated users, render a minimal container for AnonymousViewer
-    if (!Auth.isAuthenticated()) {
-      return `
-        <div id="live-session-container" class="live-session" style="min-height: 100vh;">
-          <div id="live-session-status" style="text-align: center; padding: 40px;">
-            <p style="color: #8b949e;">Connecting to live session...</p>
-          </div>
-        </div>
-      `;
-    }
-
     // Use the LiveSession module's renderPage if available
-    if (typeof LiveSession !== 'undefined') {
+    if (Auth.isAuthenticated() && typeof LiveSession !== 'undefined') {
       return LiveSession.renderPage(params);
     }
 
+    // Guests get a minimal container, which AnonymousViewer fills
     return `
-      <div class="live-session">
-        <div class="container" style="padding-top: var(--space-md);">
-          <div style="display: flex; align-items: center; gap: var(--space-md); margin-bottom: var(--space-md);">
-            <span class="badge badge--live">Live</span>
-            <h2 style="color: var(--color-text-inverse);">Event: ${escapeHtml(params.id)}</h2>
-          </div>
-          <div id="live-session-status" style="text-align: center; padding: 40px;">
-            <p style="color: #8b949e;">Connecting to live session...</p>
-          </div>
+      <div id="live-session-container" class="room">
+        <div id="live-session-status" class="room__message">
+          <p>Connecting to live session…</p>
         </div>
       </div>
     `;
+  }
+
+  /**
+   * The event's title for the live room's header, or '' if it can't be read.
+   */
+  async function fetchEventTitle(eventId) {
+    try {
+      const res = await fetch((window.API_BASE_URL || '/api') + '/events/' + encodeURIComponent(eventId));
+      return res.ok ? (await res.json()).title || '' : '';
+    } catch (_err) {
+      return '';
+    }
+  }
+
+  function roomError(message, eventId) {
+    return `<div class="room__message"><p>${escapeHtml(message)}</p>` +
+      (eventId ? `<button class="btn btn--outline" data-action="navigate" data-path="/events/${escapeHtml(eventId)}">Back to event</button>` : '') +
+      '</div>';
   }
 
   /**
@@ -978,17 +1016,22 @@ const App = (() => {
    */
   async function joinLiveSession(eventId) {
     var statusEl = document.getElementById('live-session-status') || document.getElementById('stage-placeholder');
+    var title = fetchEventTitle(eventId);
 
     if (!Auth.isAuthenticated()) {
       // Route unauthenticated users to anonymous live viewing
       if (typeof AnonymousViewer !== 'undefined' && typeof Fingerprint !== 'undefined') {
         var wsUrl = window.WS_BASE_URL || 'wss://ws.yourdomain.com';
-        AnonymousViewer.initLive({ eventId: eventId, wsUrl: wsUrl });
+        AnonymousViewer.initLive({ eventId: eventId, wsUrl: wsUrl, title: title });
       } else {
-        if (statusEl) statusEl.innerHTML = '<p style="color: #e63946;">Unable to load anonymous viewing module. Please reload the page.</p>';
+        if (statusEl) statusEl.innerHTML = roomError('Unable to load anonymous viewing module. Please reload the page.');
       }
       return;
     }
+    title.then(function(text) {
+      var titleEl = document.getElementById('live-session-title');
+      if (titleEl && text) titleEl.textContent = text;
+    });
 
     try {
       var apiBase = window.API_BASE_URL || '/api';
@@ -1023,8 +1066,7 @@ const App = (() => {
         var wsUrl = resolveWsBaseUrl();
         if (!wsUrl) {
           if (statusEl) {
-            statusEl.innerHTML = '<p style="color: #e63946;">Live session unavailable: WebSocket endpoint not configured.</p>' +
-              '<button class="btn btn--outline mt-md" data-action="navigate" data-path="/events/' + escapeHtml(eventId) + '">Back to Event</button>';
+            statusEl.innerHTML = roomError('Live session unavailable: WebSocket endpoint not configured.', eventId);
           }
           return;
         }
@@ -1039,8 +1081,8 @@ const App = (() => {
           wsUrl: wsUrl + '?token=' + encodeURIComponent(token) + '&eventId=' + encodeURIComponent(eventId) + '&userId=' + encodeURIComponent(Auth.getCurrentUser().sub || '') + '&role=' + encodeURIComponent(joinData.role || 'attendee') + '&displayName=' + encodeURIComponent(Auth.getCurrentUser().displayName || (Auth.getCurrentUser().email || '').split('@')[0]) + '&email=' + encodeURIComponent(Auth.getCurrentUser().email || ''),
         });
       } else if (statusEl) {
-        statusEl.innerHTML = '<p style="color: #7AA116;">✓ Connected to session as <strong>' + escapeHtml(joinData.role || 'attendee') + '</strong></p>' +
-          '<p class="mt-sm" style="color: #8b949e;">IVS Web Broadcast SDK not loaded. Video streaming requires the SDK to be included.</p>';
+        statusEl.innerHTML = '<p>Connected to session as <strong>' + escapeHtml(joinData.role || 'attendee') + '</strong></p>' +
+          '<p>IVS Web Broadcast SDK not loaded. Video streaming requires the SDK to be included.</p>';
       }
     } catch (err) {
       // "Event is not currently live" means the meeting simply hasn't
@@ -1050,8 +1092,8 @@ const App = (() => {
         if (handled) return;
       }
       if (statusEl) {
-        statusEl.innerHTML = '<p style="color: #e63946;">Failed to join session: ' + escapeHtml(err.message) + '</p>' +
-          '<button class="btn btn--outline mt-md" data-action="navigate" data-path="/events/' + escapeHtml(eventId) + '">Back to Event</button>';
+        setRoomStatus('Not connected');
+        statusEl.innerHTML = roomError('Failed to join session: ' + err.message, eventId);
       }
     }
   }
@@ -1078,10 +1120,11 @@ const App = (() => {
       if (evt.status === 'ended' || evt.status === 'published' || evt.status === 'cancelled') {
         var container = statusEl || document.getElementById('live-session-status') || document.getElementById('stage-placeholder');
         if (container) {
-          container.innerHTML = '<div style="text-align: center; padding: 60px 20px;">' +
-            '<h2 style="color: #e6edf3; margin-bottom: 12px;">This meeting has ended</h2>' +
-            '<p style="color: #8b949e; font-size: 16px;">If a recording is available, you can watch it from the event page.</p>' +
-            '<button class="btn btn--primary mt-lg" data-action="navigate" data-path="/events/' + escapeHtml(eventId) + '">Back to Event</button>' +
+          setRoomStatus('Ended');
+          container.innerHTML = '<div class="room__message">' +
+            '<h2>This meeting has ended</h2>' +
+            '<p>If a recording is available, you can watch it from the event page.</p>' +
+            '<button class="btn btn--accent" data-action="navigate" data-path="/events/' + escapeHtml(eventId) + '">Back to event</button>' +
           '</div>';
         }
         return true;
@@ -1090,6 +1133,13 @@ const App = (() => {
     } catch (e) {
       return false;
     }
+  }
+
+  /**
+   * The label beside the title in the live room's header.
+   */
+  function setRoomStatus(text) {
+    if (typeof LiveSession !== 'undefined') LiveSession.setStatus(text);
   }
 
   /**
@@ -1109,15 +1159,15 @@ const App = (() => {
       var scheduleLine = '';
       if (opts.notStarted && opts.scheduledStart) {
         try {
-          scheduleLine = '<p style="color: #e6edf3; font-size: 15px; margin-top: 8px;">Scheduled for ' +
-            escapeHtml(new Date(opts.scheduledStart).toLocaleString()) + '</p>';
+          scheduleLine = '<p>Scheduled for ' + escapeHtml(longDateTime(opts.scheduledStart)) + '</p>';
         } catch (e) { /* unparseable date — omit */ }
       }
-      container.innerHTML = '<div style="text-align: center; padding: 60px 20px;">' +
-        '<h2 style="color: #e6edf3; margin-bottom: 12px;">' + heading + '</h2>' +
-        '<p style="color: #8b949e; font-size: 16px;">' + detail + '</p>' +
+      setRoomStatus(opts.notStarted ? 'Upcoming' : 'Starting soon');
+      container.innerHTML = '<div class="room__message">' +
+        '<h2>' + heading + '</h2>' +
+        '<p>' + detail + '</p>' +
         scheduleLine +
-        '<div style="margin-top: 24px;"><span class="badge badge--upcoming" style="font-size: 14px; padding: 6px 16px;">Waiting for presenter</span></div>' +
+        '<p class="session__status session__status--live">Waiting for presenter</p>' +
       '</div>';
     }
 
@@ -1181,15 +1231,9 @@ const App = (() => {
 
   function ManageEventsPage() {
     if (!Auth.isAuthenticated()) {
-      return `
-        <div class="page-content">
-          <div class="container text-center">
-            <h1>Manage Events</h1>
-            <p class="text-muted mt-md">You need to sign in to manage events.</p>
-            <button class="btn btn--primary mt-lg" data-action="show-auth-modal" data-mode="signin">Sign In</button>
-          </div>
-        </div>
-      `;
+      return noticePage('Manage events', `
+        <p>You need to sign in to manage events.</p>
+        <button class="btn btn--dark" data-action="show-auth-modal" data-mode="signin">Sign in</button>`);
     }
 
     // Check if user has organizer role
@@ -1204,15 +1248,9 @@ const App = (() => {
     }
 
     if (!isOrganizer) {
-      return `
-        <div class="page-content">
-          <div class="container text-center">
-            <h1>Manage Events</h1>
-            <p class="text-muted mt-md">Only organizers can manage events. To become one, <a href="${escapeHtml(HOST_REQUEST_URL)}">contact us on GitHub</a>.</p>
-            <a href="#/" class="btn btn--primary mt-lg">Go Home</a>
-          </div>
-        </div>
-      `;
+      return noticePage('Manage events', `
+        <p>Only organizers can manage events. To become one, <a href="${escapeHtml(HOST_REQUEST_URL)}">contact us on GitHub</a>.</p>
+        <a href="#/" class="btn btn--dark">Go home</a>`);
     }
 
     // Use the ManageEvents module if available
@@ -1221,14 +1259,7 @@ const App = (() => {
       return ManageEvents.renderPage();
     }
 
-    return `
-      <div class="page-content">
-        <div class="container">
-          <h1>Manage Events</h1>
-          <p class="text-muted mt-md">Loading...</p>
-        </div>
-      </div>
-    `;
+    return noticePage('Manage events', '<p>Loading…</p>');
   }
 
   /**
@@ -1236,15 +1267,9 @@ const App = (() => {
    */
   function ProfilePage() {
     if (!Auth.isAuthenticated()) {
-      return `
-        <div class="page-content">
-          <div class="container text-center">
-            <h1>Profile</h1>
-            <p class="text-muted mt-md">You need to sign in to view your profile.</p>
-            <button class="btn btn--primary mt-lg" data-action="show-auth-modal" data-mode="signin">Sign In</button>
-          </div>
-        </div>
-      `;
+      return noticePage('Profile', `
+        <p>You need to sign in to view your profile.</p>
+        <button class="btn btn--dark" data-action="show-auth-modal" data-mode="signin">Sign in</button>`);
     }
 
     var user = Auth.getCurrentUser();
@@ -1264,30 +1289,17 @@ const App = (() => {
     }
 
     return `
-      <div class="page-content">
-        <div class="container">
-          <div class="card" style="max-width: 500px; margin: 0 auto;">
-            <h1 class="card__title">Profile</h1>
-            <div class="mt-lg">
-              <div class="form-group">
-                <label>Display Name</label>
-                <p style="padding: 8px 0; font-size: 16px;">${escapeHtml(displayName)}</p>
-              </div>
-              <div class="form-group">
-                <label>Email</label>
-                <p style="padding: 8px 0; font-size: 16px;">${escapeHtml(email)}</p>
-              </div>
-              <div class="form-group">
-                <label>Role</label>
-                <p style="padding: 8px 0; font-size: 16px; text-transform: capitalize;">${escapeHtml(role)}</p>
-              </div>
-              ${memberSince ? '<div class="form-group"><label>Member Since</label><p style="padding: 8px 0; font-size: 16px;">' + escapeHtml(memberSince) + '</p></div>' : ''}
-            </div>
-            <div class="mt-lg">
-              <a href="#/" class="btn btn--outline">Back to Events</a>
-            </div>
-          </div>
+      <div class="event__head">
+        <div class="event__copy">
+          <h1>Profile</h1>
+          <a href="#/" class="btn btn--outline">Back to events</a>
         </div>
+        ${renderFacts([
+          ['Display name', displayName],
+          ['Email', email],
+          ['Role', role.charAt(0).toUpperCase() + role.slice(1)],
+          ['Member since', memberSince],
+        ])}
       </div>
     `;
   }
@@ -1300,21 +1312,21 @@ const App = (() => {
     if (!modal) return;
 
     modal.innerHTML = `
-      <h2 class="modal__title">Reset Password</h2>
-      <div class="modal__error" id="auth-error"></div>
-      <p class="text-center mb-md" style="font-size: 14px; color: #5A6B7B;">Enter your email and we'll send you a reset code.</p>
+      <h2 class="modal__title">Reset your password</h2>
+      <div class="modal__error message message--error" id="auth-error" role="alert"></div>
+      <p class="modal__intro">Enter your email and we'll send you a reset code.</p>
       <form id="auth-form" data-action="forgot-password">
         <div class="form-group">
           <label for="auth-email">Email</label>
           <input type="email" id="auth-email" class="form-input" placeholder="you@example.com" required>
         </div>
-        <button type="submit" class="btn btn--primary" style="width: 100%;">Send Reset Code</button>
+        <button type="submit" class="btn btn--dark btn--block">Send reset code</button>
       </form>
       <div class="modal__toggle">
-        <a data-action="show-auth-modal" data-mode="signin" style="cursor: pointer;">Back to Sign In</a>
+        <button type="button" class="link" data-action="show-auth-modal" data-mode="signin">Back to sign in</button>
       </div>
-      <div class="mt-md text-center">
-        <button class="btn btn--sm" data-action="hide-auth-modal">Cancel</button>
+      <div class="modal__toggle">
+        <button type="button" class="link" data-action="hide-auth-modal">Cancel</button>
       </div>
     `;
   }
@@ -1333,22 +1345,22 @@ const App = (() => {
       var modal = document.getElementById('auth-modal');
       if (modal) {
         modal.innerHTML = `
-          <h2 class="modal__title">Enter Reset Code</h2>
-          <div class="modal__error" id="auth-error"></div>
-          <p class="text-center mb-md" style="font-size: 14px; color: #5A6B7B;">Check your email for the verification code.</p>
+          <h2 class="modal__title">Enter your reset code</h2>
+          <div class="modal__error message message--error" id="auth-error" role="alert"></div>
+          <p class="modal__intro">Check your email for the verification code.</p>
           <form data-action="reset-password" data-email="${escapeHtml(email)}">
             <div class="form-group">
-              <label for="auth-code">Verification Code</label>
+              <label for="auth-code">Verification code</label>
               <input type="text" id="auth-code" class="form-input" placeholder="123456" required>
             </div>
             <div class="form-group">
-              <label for="auth-new-password">New Password</label>
+              <label for="auth-new-password">New password</label>
               <input type="password" id="auth-new-password" class="form-input" placeholder="Min 8 characters" required minlength="8">
             </div>
-            <button type="submit" class="btn btn--primary" style="width: 100%;">Reset Password</button>
+            <button type="submit" class="btn btn--dark btn--block">Reset password</button>
           </form>
-          <div class="mt-md text-center">
-            <button class="btn btn--sm" data-action="hide-auth-modal">Cancel</button>
+          <div class="modal__toggle">
+            <button type="button" class="link" data-action="hide-auth-modal">Cancel</button>
           </div>
         `;
       }
@@ -1382,15 +1394,9 @@ const App = (() => {
   }
 
   function NotFoundPage() {
-    return `
-      <div class="page-content">
-        <div class="container text-center">
-          <h1>404</h1>
-          <p class="text-muted mt-md">Page not found.</p>
-          <a href="#/" class="btn btn--primary mt-lg">Go Home</a>
-        </div>
-      </div>
-    `;
+    return noticePage('404', `
+      <p>Page not found.</p>
+      <a href="#/" class="btn btn--dark">Go home</a>`);
   }
 
   // --- Utilities ---
@@ -1458,7 +1464,7 @@ const App = (() => {
     'navigate': function(el) { navigate(el.dataset.path); },
     'copy-share-link': function(el) {
       navigator.clipboard.writeText(el.dataset.shareUrl);
-      el.textContent = '✓ Copied!';
+      el.textContent = 'Copied!';
     },
   };
 

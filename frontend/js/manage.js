@@ -252,7 +252,7 @@ const ManageEvents = (() => {
     if (!container) return;
 
     container.style.display = 'block';
-    container.innerHTML = '<p style="color: #8b949e;">Loading sign-ups...</p>';
+    container.innerHTML = '<p>Loading sign-ups…</p>';
 
     try {
       // Page through the whole list — stats need every record, and the
@@ -266,8 +266,9 @@ const ManageEvents = (() => {
         cursor = response.nextCursor || null;
       } while (cursor);
       _renderSignupList(container, signups, id);
+      container.scrollIntoView();
     } catch (err) {
-      container.innerHTML = '<p style="color: #e63946;">' + _escapeHtml(window.I18n.t('errors.event.signupsLoadFailed', { detail: err.message || window.I18n.t('errors.unknown') })) + '</p>';
+      container.innerHTML = '<p class="message message--error">' + _escapeHtml(window.I18n.t('errors.event.signupsLoadFailed', { detail: err.message || window.I18n.t('errors.unknown') })) + '</p>';
     }
   }
 
@@ -317,7 +318,7 @@ const ManageEvents = (() => {
     var durationVal = evt.durationMinutes || '';
 
     container.innerHTML = '<form data-action="edit-event">' +
-      '<h3 style="margin-bottom: 12px;">Edit Event</h3>' +
+      '<h2>Edit event</h2>' +
       '<div class="form-group">' +
         '<label for="edit-event-title">Title</label>' +
         '<input type="text" id="edit-event-title" class="form-input" value="' + _escapeAttr(evt.title || '') + '" required>' +
@@ -327,21 +328,22 @@ const ManageEvents = (() => {
         '<textarea id="edit-event-description" class="form-input" rows="3">' + _escapeHtml(evt.description || '') + '</textarea>' +
       '</div>' +
       '<div class="form-group">' +
-        '<label for="edit-event-start-time">Start Time</label>' +
+        '<label for="edit-event-start-time">Start time</label>' +
         '<input type="datetime-local" id="edit-event-start-time" class="form-input" value="' + startTimeLocal + '" required>' +
       '</div>' +
       '<div class="form-group">' +
         '<label for="edit-event-duration">Duration (minutes, optional)</label>' +
         '<input type="number" id="edit-event-duration" class="form-input" placeholder="e.g. 60" min="1" max="480" value="' + _escapeAttr(String(durationVal)) + '">' +
       '</div>' +
-      '<div id="form-error" style="display: none; color: #e63946; margin-bottom: 8px;"></div>' +
-      '<div style="display: flex; gap: 8px;">' +
-        '<button type="submit" class="btn btn--primary" id="form-submit-btn">Save Changes</button>' +
+      '<div id="form-error" class="modal__error message message--error" role="alert"></div>' +
+      '<div class="form-actions">' +
+        '<button type="submit" class="btn btn--dark" id="form-submit-btn">Save changes</button>' +
         '<button type="button" class="btn btn--outline" data-action="hide-edit-form">Cancel</button>' +
       '</div>' +
     '</form>';
 
     container.style.display = 'block';
+    container.scrollIntoView();
   }
 
   /**
@@ -359,27 +361,24 @@ const ManageEvents = (() => {
   // --- Private Rendering ---
 
   function _renderUnauthenticated() {
-    return '<div class="page-content">' +
-      '<div class="container text-center">' +
-        '<h1>Manage Events</h1>' +
-        '<p class="text-muted mt-md">You need to sign in to manage events.</p>' +
-        '<button class="btn btn--primary mt-lg" data-action="show-auth-modal" data-mode="signin">Sign In</button>' +
-      '</div>' +
+    return '<div class="notice">' +
+      '<h1>Manage events</h1>' +
+      '<p>You need to sign in to manage events.</p>' +
+      '<button class="btn btn--dark" data-action="show-auth-modal" data-mode="signin">Sign in</button>' +
     '</div>';
   }
 
   function _renderManagePage() {
-    return '<div class="page-content">' +
-      '<div class="container">' +
-        '<div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px;">' +
-          '<h1>Manage Events</h1>' +
-          '<button class="btn btn--primary" data-action="show-create-form">+ Create Event</button>' +
+    return '<div class="manage">' +
+        '<div class="manage__head">' +
+          '<h1>Manage events</h1>' +
+          '<button class="btn btn--dark" data-action="show-create-form">Create event</button>' +
         '</div>' +
 
         // Create event form (hidden by default)
-        '<div id="create-event-form" style="display: none; margin-bottom: 24px; padding: 20px; background: #f8f9fa; border-radius: 8px;">' +
+        '<div id="create-event-form" class="manage__panel" style="display: none;">' +
           '<form data-action="create-event">' +
-            '<h3 style="margin-bottom: 12px;">Create New Event</h3>' +
+            '<h2>Create an event</h2>' +
             '<div class="form-group">' +
               '<label for="event-title">Title</label>' +
               '<input type="text" id="event-title" class="form-input" placeholder="Event title" required>' +
@@ -389,30 +388,29 @@ const ManageEvents = (() => {
               '<textarea id="event-description" class="form-input" rows="3" placeholder="Describe your event..."></textarea>' +
             '</div>' +
             '<div class="form-group">' +
-              '<label for="event-start-time">Scheduled Start Time</label>' +
+              '<label for="event-start-time">Scheduled start time</label>' +
               '<input type="datetime-local" id="event-start-time" class="form-input" required>' +
             '</div>' +
             '<div class="form-group">' +
               '<label for="event-duration">Duration (minutes, optional)</label>' +
               '<input type="number" id="event-duration" class="form-input" placeholder="e.g. 60" min="1" max="480">' +
             '</div>' +
-            '<div id="form-error" style="display: none; color: #e63946; margin-bottom: 8px;"></div>' +
-            '<div style="display: flex; gap: 8px;">' +
-              '<button type="submit" class="btn btn--primary" id="form-submit-btn">Create Event</button>' +
+            '<div id="form-error" class="modal__error message message--error" role="alert"></div>' +
+            '<div class="form-actions">' +
+              '<button type="submit" class="btn btn--dark" id="form-submit-btn">Create event</button>' +
               '<button type="button" class="btn btn--outline" data-action="hide-create-form">Cancel</button>' +
             '</div>' +
           '</form>' +
         '</div>' +
 
         // Edit event form placeholder
-        '<div id="edit-event-form" style="display: none; margin-bottom: 24px; padding: 20px; background: #f8f9fa; border-radius: 8px;"></div>' +
+        '<div id="edit-event-form" class="manage__panel" style="display: none;"></div>' +
 
         // Event list
         '<div id="manage-events-list"></div>' +
 
         // Sign-up list panel
-        '<div id="signups-panel" style="display: none; margin-top: 24px; padding: 20px; background: #f8f9fa; border-radius: 8px;"></div>' +
-      '</div>' +
+        '<div id="signups-panel" class="manage__panel" style="display: none;"></div>' +
     '</div>';
   }
 
@@ -421,86 +419,85 @@ const ManageEvents = (() => {
     if (!container) return;
 
     if (isLoading) {
-      container.innerHTML = '<div class="card"><p class="text-muted">Loading your events...</p></div>';
+      container.innerHTML = '<p>Loading your events…</p>';
       return;
     }
 
     if (errorMessage) {
-      container.innerHTML = '<div class="card"><p style="color: #e63946;">' + _escapeHtml(errorMessage) + '</p></div>';
+      container.innerHTML = '<p class="message message--error">' + _escapeHtml(errorMessage) + '</p>';
       return;
     }
 
     if (!events || events.length === 0) {
-      container.innerHTML = '<div class="card">' +
-        '<h3 class="card__title">No events yet</h3>' +
-        '<p class="card__description">Create your first event to get started.</p>' +
-      '</div>';
+      container.innerHTML = '<h3>No events yet</h3>' +
+        '<p>Create your first event to get started.</p>';
       return;
     }
 
-    var html = '<div class="grid grid--events">';
+    var html = '<ul class="manage__list">';
     for (var i = 0; i < events.length; i++) {
-      html += _renderEventCard(events[i]);
+      html += _renderEventRow(events[i]);
     }
-    html += '</div>';
+    html += '</ul>';
     container.innerHTML = html;
   }
 
-  function _renderEventCard(evt) {
+  var STATUS_LABELS = {
+    live: 'Live now', staging: 'Starting soon', scheduled: 'Upcoming', ended: 'Ended', published: 'Published', cancelled: 'Cancelled',
+  };
+
+  function _renderEventRow(evt) {
     var id = evt.eventId || evt.id;
     var status = evt.status || 'scheduled';
-    var badgeClass = status === 'live' ? 'badge--live' : (status === 'staging' ? 'badge--live' : (status === 'ended' ? 'badge--ended' : 'badge--upcoming'));
-    var startTime = evt.scheduledStart ? new Date(evt.scheduledStart).toLocaleString() : (evt.scheduledStartTime ? new Date(evt.scheduledStartTime).toLocaleString() : 'TBD');
+    var onNow = status === 'live' || status === 'staging';
+    var startIso = evt.scheduledStart || evt.scheduledStartTime;
+    var start = startIso ? new Date(startIso) : null;
     var eventUrl = window.location.origin + '/#/events/' + id;
 
-    // View Event link (always shown)
-    var viewLink = '<a href="#/events/' + _escapeAttr(id) + '" class="btn btn--outline btn--sm">🔗 View Event</a>';
-
-    var controls = '';
-    if (status === 'scheduled') {
-      controls = '<div style="display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap;">' +
-        '<button class="btn btn--primary btn--sm" data-action="start-event" data-event-id="' + _escapeAttr(id) + '">🎬 Enter Green Room</button>' +
-        viewLink +
-        '<button class="btn btn--outline btn--sm" data-action="show-edit-form" data-event-id="' + _escapeAttr(id) + '">✏️ Edit</button>' +
-        '<button class="btn btn--outline btn--sm" data-action="view-signups" data-event-id="' + _escapeAttr(id) + '">👥 Sign-ups</button>' +
-        '<button class="btn btn--outline btn--sm" style="color: #e63946; border-color: #e63946;" data-action="delete-event" data-event-id="' + _escapeAttr(id) + '">🗑️ Delete</button>' +
-      '</div>';
-    } else if (status === 'live' || status === 'staging') {
-      controls = '<div style="display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap;">' +
-        '<button class="btn btn--primary btn--sm" style="background: #e63946;" data-action="stop-event" data-event-id="' + _escapeAttr(id) + '">⏹ End Event</button>' +
-        viewLink +
-        '<button class="btn btn--outline btn--sm" data-action="view-signups" data-event-id="' + _escapeAttr(id) + '">👥 Sign-ups</button>' +
-      '</div>';
-    } else {
-      controls = '<div style="display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap;">' +
-        viewLink +
-        '<button class="btn btn--outline btn--sm" data-action="view-signups" data-event-id="' + _escapeAttr(id) + '">👥 Sign-ups</button>' +
-        '<button class="btn btn--outline btn--sm" style="color: #e63946; border-color: #e63946;" data-action="delete-event" data-event-id="' + _escapeAttr(id) + '">🗑️ Delete</button>' +
-      '</div>';
+    function action(name, label, look) {
+      return '<button class="btn btn--sm ' + look + '" data-action="' + name + '" data-event-id="' + _escapeAttr(id) + '">' + label + '</button>';
     }
 
-    // Shareable URL row
-    var urlRow = '<div style="margin-top: 8px; font-size: 12px; color: #6b7280; word-break: break-all;">' +
-      '<span style="font-weight: 500;">URL:</span> <a href="#/events/' + _escapeAttr(id) + '" style="color: #1B659D;">' + _escapeHtml(eventUrl) + '</a>' +
-    '</div>';
+    var viewLink = '<a href="#/events/' + _escapeAttr(id) + '" class="btn btn--sm btn--outline">View event</a>';
+    var signups = action('view-signups', 'Sign-ups', 'btn--outline');
 
-    return '<div class="card">' +
-      '<span class="badge ' + badgeClass + '">' + _escapeHtml(status) + '</span>' +
-      '<h3 class="card__title mt-sm">' + _escapeHtml(evt.title || 'Untitled Event') + '</h3>' +
-      '<p class="card__meta">' + _escapeHtml(startTime) + '</p>' +
-      '<p class="card__description">' + _escapeHtml(evt.description || '') + '</p>' +
-      urlRow +
-      controls +
+    var controls;
+    if (status === 'scheduled') {
+      controls = action('start-event', 'Enter green room', 'btn--dark') + viewLink +
+        action('show-edit-form', 'Edit', 'btn--outline') + signups + action('delete-event', 'Delete', 'btn--danger');
+    } else if (onNow) {
+      controls = action('stop-event', 'End event', 'btn--danger') + viewLink + signups;
+    } else {
+      controls = viewLink + signups + action('delete-event', 'Delete', 'btn--danger');
+    }
+
+    return '<li class="session">' +
+      '<span class="session__date">' + (start
+        ? _escapeHtml(start.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })) +
+          ' <span class="session__year">' + start.getFullYear() + '</span>'
+        : 'TBD') + '</span>' +
+      '<div class="session__body">' +
+        '<p class="session__status' + (onNow ? ' session__status--live' : '') + '">' + _escapeHtml(STATUS_LABELS[status] || status) + '</p>' +
+        '<h3 class="session__title">' + _escapeHtml(evt.title || 'Untitled event') + '</h3>' +
+        '<p class="session__summary">' + _escapeHtml(evt.description || '') + '</p>' +
+        (start ? '<p class="session__time">' + _escapeHtml(start.toLocaleString('en-US',
+          { weekday: 'long', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })) + '</p>' : '') +
+        '<p class="manage__url">URL: <a href="#/events/' + _escapeAttr(id) + '">' + _escapeHtml(eventUrl) + '</a></p>' +
+        '<div class="manage__actions">' + controls + '</div>' +
+      '</div>' +
+    '</li>';
+  }
+
+  function _signupsHead(title) {
+    return '<div class="manage__panel-head">' +
+      '<h2>' + title + '</h2>' +
+      '<button class="btn btn--sm btn--outline" data-action="close-signups">Close</button>' +
     '</div>';
   }
 
   function _renderSignupList(container, signups, eventIdForPanel) {
     if (!signups || signups.length === 0) {
-      container.innerHTML = '<div style="display: flex; justify-content: space-between; align-items: center;">' +
-        '<h3>Sign-ups</h3>' +
-        '<button class="btn btn--sm btn--outline" data-action="close-signups">Close</button>' +
-      '</div>' +
-      '<p class="text-muted mt-sm">No sign-ups yet for this event.</p>';
+      container.innerHTML = _signupsHead('Sign-ups') + '<p>No sign-ups yet for this event.</p>';
       return;
     }
 
@@ -520,43 +517,31 @@ const ManageEvents = (() => {
     var showRate = rsvps > 0 ? Math.round((rsvpsAttended / rsvps) * 100) : null;
 
     function statCell(value, label) {
-      return '<div style="text-align: center; padding: 8px 16px;">' +
-        '<div style="font-size: 22px; font-weight: 600; color: #24292f;">' + value + '</div>' +
-        '<div style="font-size: 12px; color: #57606a;">' + label + '</div>' +
-      '</div>';
+      return '<div class="stats__item"><dt>' + label + '</dt><dd>' + value + '</dd></div>';
     }
 
-    var html = '<div style="display: flex; justify-content: space-between; align-items: center;">' +
-      '<h3>Sign-ups (' + signups.length + ')</h3>' +
-      '<button class="btn btn--sm btn--outline" data-action="close-signups">Close</button>' +
-    '</div>' +
-    '<div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; padding: 8px; background: #f6f8fa; border: 1px solid #e1e4e8; border-radius: 8px;">' +
+    var html = _signupsHead('Sign-ups (' + signups.length + ')') +
+    '<dl class="stats">' +
       statCell(rsvps, 'Pre-registered') +
       statCell(walkIns, 'Walk-ins') +
       statCell(attendedTotal, 'Attended') +
       statCell(showRate === null ? '—' : showRate + '%', 'RSVP show rate') +
-    '</div>' +
-    '<table style="width: 100%; margin-top: 12px; border-collapse: collapse;">' +
-      '<thead><tr style="border-bottom: 1px solid #dee2e6;">' +
-        '<th style="text-align: left; padding: 8px;">Email</th>' +
-        '<th style="text-align: left; padding: 8px;">Name</th>' +
-        '<th style="text-align: left; padding: 8px;">Signed Up</th>' +
-        '<th style="text-align: left; padding: 8px;">Type</th>' +
-        '<th style="text-align: left; padding: 8px;">Attended</th>' +
-      '</tr></thead><tbody>';
+    '</dl>' +
+    '<div class="table-scroll" tabindex="0" role="region" aria-label="Sign-up list"><table class="table">' +
+      '<thead><tr><th>Email</th><th>Name</th><th>Signed up</th><th>Type</th><th>Attended</th></tr></thead><tbody>';
 
     for (var i = 0; i < signups.length; i++) {
       var s = signups[i];
-      html += '<tr style="border-bottom: 1px solid #f0f0f0;">' +
-        '<td style="padding: 8px;">' + _escapeHtml(s.email || '') + '</td>' +
-        '<td style="padding: 8px;">' + _escapeHtml(s.displayName || s.name || '-') + '</td>' +
-        '<td style="padding: 8px;">' + (s.registeredAt ? new Date(s.registeredAt).toLocaleString() : '-') + '</td>' +
-        '<td style="padding: 8px;">' + (s.source === 'auto-join' ? 'Walk-in' : 'RSVP') + '</td>' +
-        '<td style="padding: 8px;">' + (s.attendedAt ? '✓ ' + new Date(s.attendedAt).toLocaleTimeString() : '—') + '</td>' +
+      html += '<tr>' +
+        '<td>' + _escapeHtml(s.email || '') + '</td>' +
+        '<td>' + _escapeHtml(s.displayName || s.name || '-') + '</td>' +
+        '<td>' + (s.registeredAt ? new Date(s.registeredAt).toLocaleString() : '-') + '</td>' +
+        '<td>' + (s.source === 'auto-join' ? 'Walk-in' : 'RSVP') + '</td>' +
+        '<td>' + (s.attendedAt ? new Date(s.attendedAt).toLocaleTimeString() : '—') + '</td>' +
       '</tr>';
     }
 
-    html += '</tbody></table>';
+    html += '</tbody></table></div>';
     container.innerHTML = html;
   }
 
@@ -609,7 +594,8 @@ const ManageEvents = (() => {
       if (!notif) {
         notif = document.createElement('div');
         notif.id = 'manage-notification';
-        notif.style.cssText = 'position: fixed; top: 16px; right: 16px; padding: 12px 20px; background: #232F3E; color: #fff; border-radius: 8px; z-index: 9999; font-size: 14px; box-shadow: 0 4px 12px rgba(0,0,0,0.15);';
+        notif.className = 'toast';
+        notif.setAttribute('role', 'status');
         document.body.appendChild(notif);
       }
       notif.textContent = message;
