@@ -127,6 +127,9 @@ class FrontendStack extends Stack {
         override: true,
       },
     };
+    // Presenters use the camera, microphone and screen share; nothing embedded
+    // in the page may, and the rest are never needed.
+    const permissionsPolicy = 'camera=(self), microphone=(self), display-capture=(self), geolocation=(), payment=(), usb=()';
     if (useHsts) {
       securityHeadersBehavior.strictTransportSecurity = {
         accessControlMaxAge: Duration.days(365),
@@ -138,6 +141,9 @@ class FrontendStack extends Stack {
     const securityHeadersPolicy = new cloudfront.ResponseHeadersPolicy(this, 'FrontendSecurityHeaders', {
       responseHeadersPolicyName: `VirtualMeetupFrontendSecurityHeaders-${this.stackName}`,
       securityHeadersBehavior,
+      customHeadersBehavior: {
+        customHeaders: [{ header: 'Permissions-Policy', value: permissionsPolicy, override: true }],
+      },
     });
 
     // -------------------------------------------------------

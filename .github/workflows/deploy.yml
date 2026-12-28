@@ -8,6 +8,12 @@ on:
       # have targeted the SAME stacks (and its OIDC sub isn't trusted).
       - main
 
+# One deploy at a time. Merging again while one runs queues the newest commit,
+# which contains the ones before it.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
 permissions:
   id-token: write
   contents: read

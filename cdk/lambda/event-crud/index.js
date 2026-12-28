@@ -249,6 +249,7 @@ async function createEvent(event) {
 const LIST_EVENTS_DEFAULT_LIMIT = 100;
 const LIST_EVENTS_MAX_LIMIT = 500;
 const BATCH_GET_MAX_KEYS = 100;
+const CAPTION_TRANSLATE_CONCURRENCY = 10;
 
 /**
  * Decode an opaque pagination cursor (base64url-encoded JSON) back into a
@@ -423,7 +424,6 @@ async function listEvents(event, logger) {
       scheduledStart: item.scheduledStart,
       status: item.status,
       url: item.url,
-      ownerUserId: item.ownerUserId,
       createdAt: item.createdAt,
     };
 
@@ -542,7 +542,6 @@ async function getEvent(eventId) {
     status: item.status,
     displayMode,
     url: item.url,
-    ownerUserId: item.ownerUserId,
     createdAt: item.createdAt,
     updatedAt: item.updatedAt,
   };
@@ -913,6 +912,20 @@ const CAPTIONS_RATE_LIMIT_PER_MIN = 30;
 // captions route actually needs an on-demand translation.
 let translateClient = null;
 
+/** Like Promise.all(items.map(fn)), with at most `limit` running at once. */
+async function mapWithLimit(items, limit, fn) {
+  const results = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      results[i] = await fn(items[i]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
+}
+
 /**
  * Translate one caption segment to the requested target language.
  * @param {string} text - Original segment text.
@@ -1157,7 +1170,10 @@ async function getEventCaptions(event, eventId, lang, logger) {
   // written back to DDB). A failed translation falls back to the original
   // text so the track is never silently truncated.
   let translateFailed = false;
-  const texts = await Promise.all(rows.map(async (row) => {
+  // A few at a time: a long session sent all at once gets throttled, and a
+  // track with failed segments isn't cached, so every later visitor would
+  // pay to translate it again.
+  const texts = await mapWithLimit(rows, CAPTION_TRANSLATE_CONCURRENCY, async (row) => {
     if (wantOriginal) {
       return row.text;
     }
@@ -1175,7 +1191,7 @@ async function getEventCaptions(event, eventId, lang, logger) {
       });
       return row.text;
     }
-  }));
+  });
 
   // Cue timing is relative to when the event went live.
   const baseMs = new Date(item.startedAt || rows[0].timestamp).getTime();

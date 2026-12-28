@@ -34,6 +34,12 @@ class AuthStack extends Stack {
       autoVerify: {
         email: true,
       },
+      // A changed address takes effect only once its owner confirms it. The
+      // app emails whatever address is on the account, so otherwise a member
+      // could enter a stranger's and have mail sent to them.
+      keepOriginal: {
+        email: true,
+      },
       standardAttributes: {
         email: {
           required: true,
@@ -144,6 +150,11 @@ class AuthStack extends Stack {
       accessTokenValidity: Duration.hours(1),
       refreshTokenValidity: Duration.days(14),
       disableOAuth: true,
+      // What people may set on their OWN account, at sign-up or later. Without
+      // this list the default includes custom:role, which every API trusts to
+      // decide who is an organizer. Never add custom attributes here.
+      writeAttributes: new cognito.ClientAttributes()
+        .withStandardAttributes({ email: true, fullname: true }),
     });
 
     // Identity Pool linked to User Pool

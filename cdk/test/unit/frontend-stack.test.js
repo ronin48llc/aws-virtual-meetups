@@ -57,6 +57,16 @@ describe('FrontendStack — security headers (#105)', () => {
       template = Template.fromStack(stack);
     });
 
+    test('lets the page itself use camera, microphone and screen share, and nothing embedded in it', () => {
+      const [policy] = Object.values(template.findResources('AWS::CloudFront::ResponseHeadersPolicy'));
+      const { Items } = policy.Properties.ResponseHeadersPolicyConfig.CustomHeadersConfig;
+      expect(Items).toHaveLength(1);
+      expect(Items[0].Header).toBe('Permissions-Policy');
+      for (const feature of ['camera', 'microphone', 'display-capture']) {
+        expect(Items[0].Value).toContain(`${feature}=(self)`);
+      }
+    });
+
     test('creates a ResponseHeadersPolicy', () => {
       template.resourceCountIs('AWS::CloudFront::ResponseHeadersPolicy', 1);
     });
