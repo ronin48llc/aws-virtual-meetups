@@ -64,6 +64,7 @@ E2E, **S** = smoke.
 | Anonymous caption UI (guest live-view language select → setCaptionLanguage WS on an anon connection → targeted CAPTION renders in `#anon-caption-text`) | Anonymous | `anonymous viewer watches the live session` (fr assertion) | U (signaling: anon connections allowed), frontend unit |
 | Caption revert to original (`setCaptionLanguage('original')` REMOVEs the lane; never-selected viewers default to the original feed) | — | *not asserted live* | U (signaling "original" revert + next-broadcast lane), frontend unit (caption-language) |
 | Live caption speech capture (Web Speech) | — | *excluded* (needs real speech — see below) | — |
+| Several people on stage: presenter large, others beside them, nobody covered | Presenter, Anonymous | `promoted co-presenter can actually publish audio and video` | M (stage-layout, checks pixels) |
 | Moderation: ban + unban | Presenter | `presenter bans then unbans the attendee` | U (signaling), M |
 | Role change targeting (promote) | Presenter → Attendee | `promoting the attendee changes only their role` | — |
 | Co-presenter publishing (publish token + A/V controls) | Attendee → Presenter | `promoted co-presenter can actually publish audio and video` | U (signaling-roles token mint) |

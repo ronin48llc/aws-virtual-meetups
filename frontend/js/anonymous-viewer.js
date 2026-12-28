@@ -303,8 +303,8 @@ const AnonymousViewer = (() => {
         _renderRemoteStreams(participant, streams);
       });
 
-      stage.on(IVS.StageEvents.STAGE_PARTICIPANT_STREAMS_REMOVED, function(participant) {
-        _removeParticipantMedia(participant.id);
+      stage.on(IVS.StageEvents.STAGE_PARTICIPANT_STREAMS_REMOVED, function(participant, streams) {
+        _removeStreams(participant, streams);
       });
 
       stage.on(IVS.StageEvents.STAGE_PARTICIPANT_LEFT, function(participant) {
@@ -335,8 +335,8 @@ const AnonymousViewer = (() => {
           videoEl.id = 'anon-video-' + participant.id;
           videoEl.autoplay = true;
           videoEl.playsInline = true;
-          videoEl.style.cssText = 'width: 100%; height: 100%; object-fit: contain; position: absolute; top: 0; left: 0;';
-          container.appendChild(videoEl);
+          StageLayout.add(container, videoEl,
+            !!participant.attributes && participant.attributes.role === 'presenter');
         }
         var mediaStream = new MediaStream([stream.mediaStreamTrack]);
         videoEl.srcObject = mediaStream;
@@ -360,10 +360,24 @@ const AnonymousViewer = (() => {
    * @param {string} participantId
    */
   function _removeParticipantMedia(participantId) {
-    var videoEl = document.getElementById('anon-video-' + participantId);
-    if (videoEl) videoEl.remove();
-    var audioEl = document.getElementById('anon-audio-' + participantId);
-    if (audioEl) audioEl.remove();
+    ['video', 'audio'].forEach(function(kind) {
+      var el = document.getElementById('anon-' + kind + '-' + participantId);
+      if (el) el.remove();
+    });
+    StageLayout.update(document.getElementById('anon-stage-video-container'));
+  }
+
+  /**
+   * Remove only the kinds of stream that ended. Sharing a screen with sound
+   * replaces just the audio stream, and no new video stream follows, so
+   * removing the video as well would leave the guest without a picture.
+   */
+  function _removeStreams(participant, streams) {
+    streams.forEach(function(stream) {
+      var el = document.getElementById('anon-' + stream.mediaStreamTrack.kind + '-' + participant.id);
+      if (el) el.remove();
+    });
+    StageLayout.update(document.getElementById('anon-stage-video-container'));
   }
 
   // --- WebSocket Connection ---
@@ -1171,8 +1185,8 @@ const AnonymousViewer = (() => {
         _renderRemoteStreams(participant, streams);
       });
 
-      stage.on(IVS.StageEvents.STAGE_PARTICIPANT_STREAMS_REMOVED, function(participant) {
-        _removeParticipantMedia(participant.id);
+      stage.on(IVS.StageEvents.STAGE_PARTICIPANT_STREAMS_REMOVED, function(participant, streams) {
+        _removeStreams(participant, streams);
       });
 
       stage.on(IVS.StageEvents.STAGE_PARTICIPANT_LEFT, function(participant) {

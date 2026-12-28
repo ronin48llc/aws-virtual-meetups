@@ -422,6 +422,18 @@ test.describe('Event lifecycle — presenter / attendee / anonymous', () => {
       beforeCount,
       { timeout: 45000 }
     );
+
+    // Both people are visible, side by side, for the presenter and the guest.
+    // The presenter's role reaches the guest through the IVS token.
+    for (const viewer of [presenter, anon]) {
+      await viewer.page.waitForFunction(() => {
+        const boxes = Array.from(document.querySelectorAll('.stage-tiles video'), (v) => v.getBoundingClientRect());
+        const main = document.querySelector('.stage-tiles__presenter');
+        const covered = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+        return boxes.length === 2 && !covered(boxes[0], boxes[1]) &&
+          !!main && boxes.every((b) => b.width <= main.getBoundingClientRect().width);
+      }, { timeout: 30000 });
+    }
   });
 
   test('presenter bans then unbans the attendee', async () => {

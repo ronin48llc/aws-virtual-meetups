@@ -765,7 +765,6 @@ const LiveSession = (() => {
             // NOT mirrored: this element plays the PUBLISHED (composited)
             // track, i.e. the program feed. Mirroring would render shared
             // screen text backwards; program monitors show the true output.
-            videoEl.style.cssText = 'width: 100%; height: 100%; object-fit: contain; position: absolute; top: 0; left: 0;';
             if (!document.getElementById('program-badge')) {
               var badge = document.createElement('div');
               badge.id = 'program-badge';
@@ -773,10 +772,10 @@ const LiveSession = (() => {
               badge.style.cssText = 'position: absolute; top: 8px; left: 8px; z-index: 5; background: rgba(230,57,70,0.9); color: #fff; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 3px; letter-spacing: 0.5px;';
               container.appendChild(badge);
             }
-          } else {
-            videoEl.style.cssText = 'width: 100%; height: 100%; object-fit: contain; position: absolute; top: 0; left: 0;';
           }
-          container.appendChild(videoEl);
+          StageLayout.add(container, videoEl, participant.isLocal
+            ? userRole === 'presenter'
+            : !!participant.attributes && participant.attributes.role === 'presenter');
         }
         const mediaStream = new MediaStream([stream.mediaStreamTrack]);
         videoEl.srcObject = mediaStream;
@@ -822,6 +821,7 @@ const LiveSession = (() => {
     if (!el) return;
     var wasProgram = 'program' in el.dataset;
     el.remove();
+    StageLayout.update(document.getElementById('stage-video-container'));
     if (!wasProgram) return;
     var badge = document.getElementById('program-badge');
     if (badge) badge.remove();
@@ -1026,8 +1026,8 @@ const LiveSession = (() => {
       videoEl.autoplay = true;
       videoEl.playsInline = true;
       videoEl.muted = true;
-      videoEl.style.cssText = 'width: 100%; height: 100%; object-fit: contain; position: absolute; top: 0; left: 0; transform: scaleX(-1);';
-      container.appendChild(videoEl);
+      videoEl.style.transform = 'scaleX(-1)';
+      StageLayout.add(container, videoEl, userRole === 'presenter');
     }
 
     if (localStreams.camera) {
@@ -1044,6 +1044,7 @@ const LiveSession = (() => {
     if (videoEl) {
       videoEl.srcObject = null;
       videoEl.remove();
+      StageLayout.update(document.getElementById('stage-video-container'));
     }
   }
 
