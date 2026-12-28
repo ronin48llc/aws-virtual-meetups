@@ -424,7 +424,6 @@ async function listEvents(event, logger) {
       scheduledStart: item.scheduledStart,
       status: item.status,
       url: item.url,
-      ownerUserId: item.ownerUserId,
       createdAt: item.createdAt,
     };
 
@@ -543,7 +542,6 @@ async function getEvent(eventId) {
     status: item.status,
     displayMode,
     url: item.url,
-    ownerUserId: item.ownerUserId,
     createdAt: item.createdAt,
     updatedAt: item.updatedAt,
   };

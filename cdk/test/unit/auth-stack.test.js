@@ -147,6 +147,12 @@ describe('AuthStack', () => {
       });
     });
 
+    test('a changed email address must be confirmed before it is used', () => {
+      template.hasResourceProperties('AWS::Cognito::UserPool', {
+        UserAttributeUpdateSettings: { AttributesRequireVerificationBeforeUpdate: ['email'] },
+      });
+    });
+
     test('people can set only their email and name, never their role', () => {
       // custom:role decides who is an organizer. If it were writable, anyone
       // could promote themselves with one UpdateUserAttributes call.

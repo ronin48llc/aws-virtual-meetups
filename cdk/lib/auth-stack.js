@@ -34,6 +34,12 @@ class AuthStack extends Stack {
       autoVerify: {
         email: true,
       },
+      // A changed address takes effect only once its owner confirms it. The
+      // app emails whatever address is on the account, so otherwise a member
+      // could enter a stranger's and have mail sent to them.
+      keepOriginal: {
+        email: true,
+      },
       standardAttributes: {
         email: {
           required: true,

@@ -291,6 +291,17 @@ describe('Event CRUD Lambda handler', () => {
       expect(result.statusCode).toBe(200);
     });
 
+    it("does not expose the owner's account id, in the list or the event page", async () => {
+      const item = { PK: 'EVENT#evt_1', eventId: 'evt_1', title: 'T', status: 'scheduled', scheduledStart: futureDate, ownerUserId: 'owner-sub-1' };
+      mockSend.mockImplementation(async ({ type }) => (type === 'Get' ? { Item: item } : { Items: [item], Count: 0 }));
+      const list = await handler(buildEvent({ method: 'GET', resource: '/events' }));
+      const one = await handler(buildEvent({ method: 'GET', resource: '/events/{id}', pathParameters: { id: 'evt_1' } }));
+      mockSend.mockReset();
+      expect([list.statusCode, one.statusCode]).toEqual([200, 200]);
+      expect(list.body + one.body).toContain('evt_1');
+      expect(list.body + one.body).not.toContain('owner-sub-1');
+    });
+
     describe('signupCount', () => {
       const past = (n, status = 'ended') => ({ eventId: `evt_p${n}`, title: `Past ${n}`, status });
       const listed = async () => {
