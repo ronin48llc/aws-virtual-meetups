@@ -18,3 +18,13 @@ console.error = (...args) => {
   }
   originalError(...args);
 };
+
+// A separate <script> in index.html that live-session.js and
+// anonymous-viewer.js use as a global.
+global.CaptionLanguage = require('./loadModule').loadModule('caption-language.js', 'CaptionLanguage');
+
+/** Pretend the visitor's browser is set to these languages, with nothing saved. */
+global.setBrowserLanguages = (...tags) => {
+  localStorage.clear();
+  Object.defineProperty(navigator, 'languages', { value: tags, configurable: true });
+};

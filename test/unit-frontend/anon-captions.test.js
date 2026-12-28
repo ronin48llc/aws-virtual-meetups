@@ -49,6 +49,7 @@ describe('anonymous viewer captions', () => {
       json: () => Promise.resolve({ sessionId: 'sess-1' }),
     });
     sessionStorage.clear();
+    setBrowserLanguages('it-IT'); // not offered: starts on the original
     document.body.innerHTML = '<div id="app"></div>';
     AnonymousViewer = loadModule('anonymous-viewer.js', 'AnonymousViewer');
   });
@@ -130,7 +131,21 @@ describe('anonymous viewer captions', () => {
     expect(captionText()).toBe('de retour');
   });
 
-  test('initial onopen with no selection made sends nothing (lane defaults server-side)', async () => {
+  test("a guest gets their browser's language, preselected, without picking anything", async () => {
+    setBrowserLanguages('de-AT');
+    const ws = await initAnon();
+    expect(document.getElementById('anon-caption-language-select').value).toBe('de');
+    ws.onopen();
+    expect(sentActions(ws, 'setCaptionLanguage')).toEqual([
+      { action: 'setCaptionLanguage', eventId: 'evt-1', data: { language: 'de' } },
+    ]);
+    deliverCaption(ws, { text: 'hello', language: 'en', original: true, isFinal: true });
+    expect(captionText()).toBe(PLACEHOLDER);
+    deliverCaption(ws, { text: 'hallo', language: 'de', original: false, isFinal: true });
+    expect(captionText()).toBe('hallo');
+  });
+
+  test('initial onopen on the original sends nothing (lane defaults server-side)', async () => {
     const ws = await initAnon();
     ws.onopen();
     expect(sentActions(ws, 'setCaptionLanguage')).toEqual([]);
@@ -163,6 +178,7 @@ describe('live-session CAPTION receive filter (original-feed fallback)', () => {
     // The page template isn't rendered in this bare jsdom — provide just the
     // caption line displayCaption writes into.
     document.body.innerHTML = '<div id="caption-text"></div>';
+    setBrowserLanguages('it-IT');
     LiveSession = loadModule('live-session.js', 'LiveSession');
   });
 
@@ -184,10 +200,10 @@ describe('live-session CAPTION receive filter (original-feed fallback)', () => {
   test('a viewer who never picked a lane sees the original feed in any language', async () => {
     const ws = await initAttendee();
     const waiting = captionText(); // renderUI's "waiting" placeholder
-    // Not original and not the 'en' default lane — still dropped.
+    // A translation meant for someone else is dropped.
     deliverCaption(ws, { text: 'hola', language: 'es', original: false, isFinal: true });
     expect(captionText()).toBe(waiting);
-    // The presenter's original feed renders even though it isn't 'en'.
+    // The presenter's own words render whatever language they speak.
     deliverCaption(ws, { text: 'こんにちは', language: 'ja', original: true, isFinal: true });
     expect(captionText()).toBe('こんにちは');
   });
