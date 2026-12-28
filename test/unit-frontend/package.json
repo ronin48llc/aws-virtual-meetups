@@ -12,6 +12,13 @@
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/user-event": "^14.5.2",
     "jest": "^29.7.0",
-    "jest-environment-jsdom": "^29.7.0"
+    "jest-environment-jsdom": "^30.4.1",
+    "jsdom": "^29.1.1"
+  },
+  "overrides": {
+    "jest-environment-jsdom": {
+      "jsdom": "$jsdom",
+      "@types/jsdom": "^28.0.2"
+    }
   }
 }
