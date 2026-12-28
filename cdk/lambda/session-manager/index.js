@@ -457,38 +457,21 @@ async function goLiveEvent(event, eventId) {
 }
 
 /**
- * Stop an event session.
- * Starts Server-Side Composition (S3 destination), updates event status to "ended",
- * broadcasts EVENT_ENDED, deletes stage after composition starts.
+ * End a session: stop and publish the recording, mark the event ended, tell
+ * everyone, close the stage, clear its schedules and store the summary. Used
+ * by both the End session button and the automatic ending, so an event ends
+ * the same way whichever comes first. Trouble with the recording, stage,
+ * schedules or summary is logged and doesn't keep the event from ending.
+ *
+ * @param {string} eventId - The event identifier.
+ * @param {Object} item - The event's METADATA row.
+ * @returns {Promise<string>} When the event ended (ISO).
  */
-async function stopEvent(event, eventId) {
-  const claims = getAuthClaims(event);
-  if (!claims) {
-    return unauthorized();
-  }
-
-  // Fetch event to verify ownership and current status
-  const existing = await docClient.send(new GetCommand({
-    TableName: TABLE_NAME,
-    Key: { PK: buildEventPK(eventId), SK: SK.METADATA },
-  }));
-
-  if (!existing.Item) {
-    return notFound('Event not found');
-  }
-
-  if (existing.Item.ownerUserId !== claims.userId) {
-    return forbidden('Only the event owner can stop this event');
-  }
-
-  if (existing.Item.status !== EVENT_STATUS.LIVE && existing.Item.status !== EVENT_STATUS.STAGING) {
-    return badRequest(`Cannot stop event with status "${existing.Item.status}". Event must be in "live" or "staging" status.`);
-  }
-
-  const stageArn = existing.Item.stageArn;
+async function endSession(eventId, item) {
+  const stageArn = item.stageArn;
 
   // Stop the composition if one was started at go-live
-  const compositionArn = existing.Item.compositionArn;
+  const compositionArn = item.compositionArn;
   if (compositionArn) {
     try {
       await ivsRealTimeClient.send(new StopCompositionCommand({ arn: compositionArn }));
@@ -537,10 +520,10 @@ async function stopEvent(event, eventId) {
               ContentType: 'application/json',
               Body: JSON.stringify({
                 eventId,
-                title: existing.Item.title || '',
-                description: existing.Item.description || '',
-                scheduledStart: existing.Item.scheduledStart || '',
-                duration: existing.Item.durationMinutes || existing.Item.duration || 0,
+                title: item.title || '',
+                description: item.description || '',
+                scheduledStart: item.scheduledStart || '',
+                duration: item.durationMinutes || item.duration || 0,
                 hlsPlaybackUrl,
                 recordingPrefix,
                 endedAt: new Date().toISOString(),
@@ -592,27 +575,59 @@ async function stopEvent(event, eventId) {
     }
   }
 
-  // Clean up pending auto-stop and warning schedules on manual stop
-  if (existing.Item.scheduledEnd) {
+  // Clean up schedules that haven't fired yet
+  if (item.scheduledEnd) {
     try {
       await deleteAutoStopSchedule(eventId);
     } catch (err) {
-      console.error('Failed to delete auto-stop schedule on manual stop:', { eventId, error: err.message });
+      console.error('Failed to delete auto-stop schedule:', { eventId, error: err.message });
     }
 
     try {
       await deleteWarningSchedules(eventId);
     } catch (err) {
-      console.error('Failed to delete warning schedules on manual stop:', { eventId, error: err.message });
+      console.error('Failed to delete warning schedules:', { eventId, error: err.message });
     }
   }
 
   // Compute and store engagement summary metrics
   try {
-    await computeAndStoreEngagementSummary(eventId, existing.Item.startedAt, now);
+    await computeAndStoreEngagementSummary(eventId, item.startedAt, now);
   } catch (err) {
     console.error('Failed to store engagement summary:', { eventId, error: err.message });
   }
+
+  return now;
+}
+
+/**
+ * Stop an event session, when its owner presses End session.
+ */
+async function stopEvent(event, eventId) {
+  const claims = getAuthClaims(event);
+  if (!claims) {
+    return unauthorized();
+  }
+
+  // Fetch event to verify ownership and current status
+  const existing = await docClient.send(new GetCommand({
+    TableName: TABLE_NAME,
+    Key: { PK: buildEventPK(eventId), SK: SK.METADATA },
+  }));
+
+  if (!existing.Item) {
+    return notFound('Event not found');
+  }
+
+  if (existing.Item.ownerUserId !== claims.userId) {
+    return forbidden('Only the event owner can stop this event');
+  }
+
+  if (existing.Item.status !== EVENT_STATUS.LIVE && existing.Item.status !== EVENT_STATUS.STAGING) {
+    return badRequest(`Cannot stop event with status "${existing.Item.status}". Event must be in "live" or "staging" status.`);
+  }
+
+  const now = await endSession(eventId, existing.Item);
 
   return success({
     eventId,
@@ -777,36 +792,7 @@ async function handleAutoStop(schedulerEvent) {
     return { status: 'skipped', reason: 'not_live' };
   }
 
-  // Stop the event: update status to "ended" and set endedAt
-  const now = new Date().toISOString();
-  await docClient.send(new UpdateCommand({
-    TableName: TABLE_NAME,
-    Key: { PK: buildEventPK(eventId), SK: SK.METADATA },
-    UpdateExpression: 'SET #status = :status, endedAt = :endedAt, updatedAt = :updatedAt',
-    ExpressionAttributeNames: { '#status': 'status' },
-    ExpressionAttributeValues: {
-      ':status': EVENT_STATUS.ENDED,
-      ':endedAt': now,
-      ':updatedAt': now,
-    },
-  }));
-
-  // Broadcast EVENT_ENDED to all connected clients
-  await broadcastToEvent(eventId, {
-    type: 'EVENT_ENDED',
-    eventId,
-    endedAt: now,
-  });
-
-  // Compute and store engagement summary metrics — same summary as the
-  // manual stop route (durationSeconds derives from the event's startedAt).
-  // storeEngagementSummary's finalizedAt guard means a summary already
-  // stored by a racing manual stop is never clobbered (first writer wins).
-  try {
-    await computeAndStoreEngagementSummary(eventId, existing.Item.startedAt, now);
-  } catch (err) {
-    console.error('Auto-stop: failed to store engagement summary:', { eventId, error: err.message });
-  }
+  const now = await endSession(eventId, existing.Item);
 
   console.info('Auto-stop: event ended successfully', { eventId, endedAt: now });
   return { status: 'stopped', eventId, endedAt: now };

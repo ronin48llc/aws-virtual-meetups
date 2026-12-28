@@ -792,6 +792,59 @@ describe('Session Manager Lambda handler', () => {
     });
   });
 
+  describe('Direct invocation - auto-stop recording', () => {
+    const types = (mock) => mock.mock.calls.map((c) => c[0].type);
+
+    // Answer by command, so these tests say what must happen, not in what order.
+    function mockEvent(item, composition) {
+      mockDdbSend.mockImplementation(async (cmd) => {
+        if (cmd.type === 'Get') return { Item: item };
+        if (cmd.type === 'Query') return { Items: [], Count: 0 };
+        return {};
+      });
+      mockIvsRealTimeSend.mockImplementation(async (cmd) => (cmd.type === 'GetComposition' ? { composition } : {}));
+      mockS3Send.mockResolvedValue({});
+    }
+
+    const updates = () => mockDdbSend.mock.calls.map((c) => c[0]).filter((cmd) => cmd.type === 'Update');
+    const recorded = { state: 'STOPPING', destinations: [{ detail: { s3: { recordingPrefix: 'ivs/v1/abc' } } }] };
+
+    it('stops the recording, saves its address and closes the stage, like the End session button', async () => {
+      mockEvent(liveEvent, recorded);
+
+      const result = await handler({ action: 'auto-stop', eventId: 'evt_abc' });
+
+      expect(result.status).toBe('stopped');
+      expect(types(mockIvsRealTimeSend)).toEqual(['StopComposition', 'GetComposition', 'DeleteStage']);
+      const address = updates().find((cmd) => cmd.params.UpdateExpression.includes('hlsPlaybackUrl'));
+      expect(address.params.ExpressionAttributeValues[':url']).toContain('ivs/v1/abc/media/hls/multivariant.m3u8');
+      expect(mockS3Send.mock.calls[0][0].params.Key).toBe('recordings/evt_abc/metadata.json');
+    });
+
+    it('still saves the address when the recording had already stopped by itself', async () => {
+      mockEvent(liveEvent, { ...recorded, state: 'STOPPED' });
+      mockIvsRealTimeSend.mockImplementation(async (cmd) => {
+        if (cmd.type === 'StopComposition') throw new Error('Composition is not active');
+        return cmd.type === 'GetComposition' ? { composition: { ...recorded, state: 'STOPPED' } } : {};
+      });
+
+      const result = await handler({ action: 'auto-stop', eventId: 'evt_abc' });
+
+      expect(result.status).toBe('stopped');
+      expect(updates().some((cmd) => cmd.params.UpdateExpression.includes('hlsPlaybackUrl'))).toBe(true);
+    });
+
+    it('still ends the event when the video service is unavailable', async () => {
+      mockEvent(liveEvent, recorded);
+      mockIvsRealTimeSend.mockRejectedValue(new Error('unavailable'));
+
+      const result = await handler({ action: 'auto-stop', eventId: 'evt_abc' });
+
+      expect(result.status).toBe('stopped');
+      expect(updates().some((cmd) => cmd.params.ExpressionAttributeValues[':status'] === 'ended')).toBe(true);
+    });
+  });
+
   describe('Direct invocation - auto-stop engagement summary', () => {
     it('ends the event and stores all four summary fields via storeEngagementSummary', async () => {
       const startedAt = new Date(Date.now() - 3600 * 1000).toISOString();
