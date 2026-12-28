@@ -159,9 +159,12 @@ describe('Question Queue Property Tests', () => {
             mockBroadcast.mockResolvedValue({ sent: 2, failed: 0, cleaned: 0 });
 
             // Submit each question sequentially
-            // Each submitQuestion call does: GetCommand (check questionsRestricted) + PutCommand
+            // Each submitQuestion call does: GetCommand (sender's connection
+            // record: identity + questionsRestricted) + PutCommand
             for (const q of questions) {
-              mockSend.mockResolvedValueOnce({ Item: {} }); // GetCommand - no restriction
+              mockSend.mockResolvedValueOnce({
+                Item: { connectionId: 'conn-test-123', eventId, userId: q.userId, displayName: q.displayName, role: 'attendee' },
+              });
               mockSend.mockResolvedValueOnce({}); // PutCommand
             }
 
@@ -169,11 +172,7 @@ describe('Question Queue Property Tests', () => {
               const event = buildWebSocketEvent({
                 action: 'submitQuestion',
                 eventId,
-                data: {
-                  userId: q.userId,
-                  displayName: q.displayName,
-                  text: q.text,
-                },
+                data: { text: q.text },
               });
 
               const result = await handler(event);

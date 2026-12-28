@@ -71,6 +71,17 @@ function presenterAuth() {
   mockSend.mockResolvedValueOnce({ Item: { connectionId: 'conn-123', role: 'presenter', eventId: 'evt_abc123' } });
 }
 
+// raiseHand / lowerHand take the sender's identity from their connection
+// record (never the body), so their first DDB call is that GetCommand.
+function senderConn(overrides = {}) {
+  mockSend.mockResolvedValueOnce({
+    Item: {
+      connectionId: 'conn-123', eventId: 'evt_abc123', userId: 'user_xyz', displayName: 'Jane', role: 'attendee',
+      ...overrides,
+    },
+  });
+}
+
 describe('WebSocket Signaling Handler — Hand Raising', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -110,13 +121,10 @@ describe('WebSocket Signaling Handler — Hand Raising', () => {
 
   describe('raiseHand', () => {
     it('stores hand item in DynamoDB and broadcasts HAND_RAISED', async () => {
+      senderConn();
       mockSend.mockResolvedValueOnce({}); // PutCommand
 
-      const event = buildEvent({
-        action: 'raiseHand',
-        eventId: 'evt_abc123',
-        data: { userId: 'user_xyz', displayName: 'Jane' },
-      });
+      const event = buildEvent({ action: 'raiseHand', eventId: 'evt_abc123' });
 
       const result = await handler(event);
       expect(result.statusCode).toBe(200);
@@ -152,13 +160,17 @@ describe('WebSocket Signaling Handler — Hand Raising', () => {
       });
     });
 
-    it('accepts userId from top-level body field', async () => {
+    it('takes userId and displayName from the connection record, ignoring the body', async () => {
+      senderConn();
       mockSend.mockResolvedValueOnce({});
 
+      // Old web clients sent the attendee's email as displayName; an
+      // attacker could send someone else's userId.
       const event = buildEvent({
         action: 'raiseHand',
         eventId: 'evt_abc123',
-        userId: 'user_top',
+        data: { userId: 'someone_else', displayName: 'jane@example.com' },
+        userId: 'someone_else',
       });
 
       const result = await handler(event);
@@ -166,31 +178,55 @@ describe('WebSocket Signaling Handler — Hand Raising', () => {
 
       const { PutCommand } = require('@aws-sdk/lib-dynamodb');
       const putCall = PutCommand.mock.calls[0][0];
-      expect(putCall.Item.userId).toBe('user_top');
+      expect(putCall.Item.userId).toBe('user_xyz');
+      expect(putCall.Item.displayName).toBe('Jane');
+      expect(putCall.Item.SK).toMatch(/#user_xyz$/);
+      expect(JSON.stringify(mockBroadcast.mock.calls)).not.toContain('jane@example.com');
+      expect(JSON.stringify(mockBroadcast.mock.calls)).not.toContain('someone_else');
     });
 
-    it('returns 400 when userId is missing', async () => {
-      const event = buildEvent({
-        action: 'raiseHand',
-        eventId: 'evt_abc123',
-        data: { displayName: 'Jane' },
-      });
+    it('falls back to userId, never email, when the connection has no displayName', async () => {
+      senderConn({ displayName: '', email: 'jane@example.com' });
+      mockSend.mockResolvedValueOnce({});
 
-      const result = await handler(event);
-      expect(result.statusCode).toBe(400);
-      expect(result.body).toBe('Missing userId');
+      const result = await handler(buildEvent({ action: 'raiseHand', eventId: 'evt_abc123' }));
+      expect(result.statusCode).toBe(200);
+      expect(mockBroadcast.mock.calls[0][1].data.displayName).toBe('user_xyz');
+      expect(JSON.stringify(mockBroadcast.mock.calls)).not.toContain('jane@example.com');
+    });
+
+    it('returns 403 when the connection record is missing', async () => {
+      mockSend.mockResolvedValueOnce({}); // GetCommand: no Item
+
+      const result = await handler(buildEvent({ action: 'raiseHand', eventId: 'evt_abc123' }));
+      expect(result.statusCode).toBe(403);
+      expect(result.body).toBe('Connection not found');
+      expect(mockBroadcast).not.toHaveBeenCalled();
+    });
+
+    it('returns 403 for an anonymous viewer', async () => {
+      senderConn({ userId: 'anon-abcd1234', displayName: 'Anon-abcd12', role: 'anonymous', anonymous: true });
+
+      const result = await handler(buildEvent({ action: 'raiseHand', eventId: 'evt_abc123' }));
+      expect(result.statusCode).toBe(403);
+      expect(result.body).toBe('Anonymous viewers cannot perform this action');
+      expect(mockBroadcast).not.toHaveBeenCalled();
+    });
+
+    it('returns 403 when the connection belongs to a different event (issue #75 pattern)', async () => {
+      senderConn({ eventId: 'evt_other' });
+
+      const result = await handler(buildEvent({ action: 'raiseHand', eventId: 'evt_abc123' }));
+      expect(result.statusCode).toBe(403);
+      expect(result.body).toBe('Connection is for a different event');
+      expect(mockBroadcast).not.toHaveBeenCalled();
     });
 
     it('includes timestamp in broadcast data', async () => {
+      senderConn();
       mockSend.mockResolvedValueOnce({});
 
-      const event = buildEvent({
-        action: 'raiseHand',
-        eventId: 'evt_abc123',
-        data: { userId: 'user_xyz', displayName: 'Jane' },
-      });
-
-      await handler(event);
+      await handler(buildEvent({ action: 'raiseHand', eventId: 'evt_abc123' }));
 
       expect(mockBroadcast).toHaveBeenCalledWith(
         'evt_abc123',
@@ -203,112 +239,107 @@ describe('WebSocket Signaling Handler — Hand Raising', () => {
     });
 
     it('returns 500 when DynamoDB put fails', async () => {
+      senderConn();
       mockSend.mockRejectedValueOnce(new Error('DynamoDB failure'));
 
-      const event = buildEvent({
-        action: 'raiseHand',
-        eventId: 'evt_abc123',
-        data: { userId: 'user_xyz', displayName: 'Jane' },
-      });
-
-      const result = await handler(event);
+      const result = await handler(buildEvent({ action: 'raiseHand', eventId: 'evt_abc123' }));
       expect(result.statusCode).toBe(500);
       expect(result.body).toBe('Internal server error');
     });
   });
 
   describe('lowerHand', () => {
-    it('deletes hand item from DynamoDB and broadcasts HAND_LOWERED', async () => {
+    it("finds the sender's hand by userId, deletes it and broadcasts HAND_LOWERED", async () => {
+      senderConn();
+      mockSend.mockResolvedValueOnce({
+        Items: [{ PK: 'EVENT#evt_abc123', SK: 'HAND#2024-01-15T10:30:00Z#user_xyz', userId: 'user_xyz' }],
+      }); // QueryCommand
       mockSend.mockResolvedValueOnce({}); // DeleteCommand
 
-      const event = buildEvent({
-        action: 'lowerHand',
-        eventId: 'evt_abc123',
-        data: { userId: 'user_xyz', timestamp: '2024-01-15T10:30:00Z' },
-      });
-
-      const result = await handler(event);
+      // The web client sends no timestamp (it never knew it); this used to 400.
+      const result = await handler(buildEvent({ action: 'lowerHand', eventId: 'evt_abc123' }));
       expect(result.statusCode).toBe(200);
       expect(result.body).toBe('Hand lowered');
 
-      // Verify DynamoDB delete
-      const { DeleteCommand } = require('@aws-sdk/lib-dynamodb');
+      const { QueryCommand, DeleteCommand } = require('@aws-sdk/lib-dynamodb');
+      expect(QueryCommand).toHaveBeenCalledWith(expect.objectContaining({
+        TableName: 'TestTable',
+        KeyConditionExpression: 'PK = :pk AND begins_with(SK, :skPrefix)',
+        FilterExpression: 'userId = :userId',
+        ExpressionAttributeValues: { ':pk': 'EVENT#evt_abc123', ':skPrefix': 'HAND#', ':userId': 'user_xyz' },
+      }));
       expect(DeleteCommand).toHaveBeenCalledWith({
         TableName: 'TestTable',
-        Key: {
-          PK: 'EVENT#evt_abc123',
-          SK: 'HAND#2024-01-15T10:30:00Z#user_xyz',
-        },
+        Key: { PK: 'EVENT#evt_abc123', SK: 'HAND#2024-01-15T10:30:00Z#user_xyz' },
       });
 
-      // Verify broadcast
       expect(mockBroadcast).toHaveBeenCalledWith('evt_abc123', {
         type: 'HAND_LOWERED',
         eventId: 'evt_abc123',
-        data: {
-          userId: 'user_xyz',
-          timestamp: '2024-01-15T10:30:00Z',
-        },
+        data: { userId: 'user_xyz' },
       });
     });
 
-    it('accepts userId and timestamp from top-level body fields', async () => {
-      mockSend.mockResolvedValueOnce({});
+    it('lowers only the sender\'s own hand, ignoring a body userId', async () => {
+      senderConn();
+      mockSend.mockResolvedValueOnce({ Items: [] });
 
-      const event = buildEvent({
+      await handler(buildEvent({
         action: 'lowerHand',
         eventId: 'evt_abc123',
-        userId: 'user_top',
-        timestamp: '2024-01-15T11:00:00Z',
-      });
+        data: { userId: 'someone_else', timestamp: '2024-01-15T10:30:00Z' },
+      }));
 
-      const result = await handler(event);
+      const { QueryCommand, DeleteCommand } = require('@aws-sdk/lib-dynamodb');
+      expect(QueryCommand.mock.calls[0][0].ExpressionAttributeValues[':userId']).toBe('user_xyz');
+      expect(DeleteCommand).not.toHaveBeenCalled();
+    });
+
+    it('deletes every duplicate hand the sender has and broadcasts once', async () => {
+      senderConn();
+      mockSend.mockResolvedValueOnce({
+        Items: [
+          { PK: 'EVENT#evt_abc123', SK: 'HAND#2024-01-15T10:30:00Z#user_xyz', userId: 'user_xyz' },
+          { PK: 'EVENT#evt_abc123', SK: 'HAND#2024-01-15T10:31:00Z#user_xyz', userId: 'user_xyz' },
+        ],
+      });
+      mockSend.mockResolvedValueOnce({});
+      mockSend.mockResolvedValueOnce({});
+
+      const result = await handler(buildEvent({ action: 'lowerHand', eventId: 'evt_abc123' }));
       expect(result.statusCode).toBe(200);
 
       const { DeleteCommand } = require('@aws-sdk/lib-dynamodb');
-      expect(DeleteCommand).toHaveBeenCalledWith({
-        TableName: 'TestTable',
-        Key: {
-          PK: 'EVENT#evt_abc123',
-          SK: 'HAND#2024-01-15T11:00:00Z#user_top',
-        },
-      });
+      expect(DeleteCommand).toHaveBeenCalledTimes(2);
+      expect(mockBroadcast).toHaveBeenCalledTimes(1);
     });
 
-    it('returns 400 when userId is missing', async () => {
-      const event = buildEvent({
-        action: 'lowerHand',
-        eventId: 'evt_abc123',
-        data: { timestamp: '2024-01-15T10:30:00Z' },
-      });
+    it('returns 200 without broadcasting when the sender has no raised hand', async () => {
+      senderConn();
+      mockSend.mockResolvedValueOnce({ Items: [] });
 
-      const result = await handler(event);
-      expect(result.statusCode).toBe(400);
-      expect(result.body).toBe('Missing userId or timestamp');
+      const result = await handler(buildEvent({ action: 'lowerHand', eventId: 'evt_abc123' }));
+      expect(result.statusCode).toBe(200);
+      expect(result.body).toBe('No raised hand');
+      expect(mockBroadcast).not.toHaveBeenCalled();
     });
 
-    it('returns 400 when timestamp is missing', async () => {
-      const event = buildEvent({
-        action: 'lowerHand',
-        eventId: 'evt_abc123',
-        data: { userId: 'user_xyz' },
-      });
+    it('returns 403 for an anonymous viewer', async () => {
+      senderConn({ role: 'anonymous', anonymous: true });
 
-      const result = await handler(event);
-      expect(result.statusCode).toBe(400);
-      expect(result.body).toBe('Missing userId or timestamp');
+      const result = await handler(buildEvent({ action: 'lowerHand', eventId: 'evt_abc123' }));
+      expect(result.statusCode).toBe(403);
+      expect(mockBroadcast).not.toHaveBeenCalled();
     });
 
     it('returns 500 when DynamoDB delete fails', async () => {
+      senderConn();
+      mockSend.mockResolvedValueOnce({
+        Items: [{ PK: 'EVENT#evt_abc123', SK: 'HAND#2024-01-15T10:30:00Z#user_xyz', userId: 'user_xyz' }],
+      });
       mockSend.mockRejectedValueOnce(new Error('DynamoDB failure'));
 
-      const event = buildEvent({
-        action: 'lowerHand',
-        eventId: 'evt_abc123',
-        data: { userId: 'user_xyz', timestamp: '2024-01-15T10:30:00Z' },
-      });
-
-      const result = await handler(event);
+      const result = await handler(buildEvent({ action: 'lowerHand', eventId: 'evt_abc123' }));
       expect(result.statusCode).toBe(500);
       expect(result.body).toBe('Internal server error');
     });
