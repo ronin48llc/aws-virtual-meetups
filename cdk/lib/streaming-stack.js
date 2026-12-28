@@ -63,17 +63,15 @@ class StreamingStack extends Stack {
         {
           id: 'IntelligentTiering',
           enabled: true,
+          // No Glacier here: its objects can't be read without an hours-long
+          // restore, so event pages can't play a recording kept in it.
           transitions: [
             {
               storageClass: s3.StorageClass.INFREQUENT_ACCESS,
               transitionAfter: Duration.days(30),
             },
-            {
-              storageClass: s3.StorageClass.GLACIER,
-              transitionAfter: Duration.days(90),
-            },
           ],
-          // Cap current-version retention so Glacier storage doesn't grow
+          // Cap current-version retention so storage doesn't grow
           // forever. Operators override via cdk context recordingsRetentionDays.
           expiration: Duration.days(retentionDays),
           // versioned: true means every overwrite (HLS manifest churn during

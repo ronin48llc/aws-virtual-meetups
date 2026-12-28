@@ -102,7 +102,7 @@ Review of the Virtual Meetups Platform against the six pillars of the AWS Well-A
 ### Strengths
 
 - **Fully serverless** — Pay-per-use across all services; zero cost when idle
-- **S3 lifecycle rules** — Recordings transition to Infrequent Access (30 days) then Glacier (90 days)
+- **S3 lifecycle rules** — Recordings transition to Infrequent Access (30 days) and stay playable
 - **CloudFront Price Class 100** — Limits edge locations to North America + Europe (cheapest tier)
 - **DynamoDB on-demand** — No over-provisioned capacity; pay only for actual reads/writes
 - **Lambda 256MB** — Cost-effective memory allocation for Node.js; avoids over-provisioning
@@ -137,7 +137,7 @@ Review of the Virtual Meetups Platform against the six pillars of the AWS Well-A
 
 - No carbon footprint tracking or sustainability metrics
 - No region selection based on renewable energy availability
-- Recording storage grows indefinitely (Glacier tier, but never deleted)
+- Recordings are kept for 3 years by default (`recordingsRetentionDays`), then deleted
 
 ---
 

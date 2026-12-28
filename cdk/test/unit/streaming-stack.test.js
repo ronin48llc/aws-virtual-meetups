@@ -23,7 +23,7 @@ describe('StreamingStack recording bucket lifecycle (issue #26)', () => {
     });
   });
 
-  test('lifecycle rule includes the existing IA + Glacier transitions', () => {
+  test('recordings only move to storage that can be played back at once', () => {
     const template = synth();
     template.hasResourceProperties('AWS::S3::Bucket', {
       LifecycleConfiguration: {
@@ -31,10 +31,8 @@ describe('StreamingStack recording bucket lifecycle (issue #26)', () => {
           Match.objectLike({
             Id: 'IntelligentTiering',
             Status: 'Enabled',
-            Transitions: Match.arrayWith([
-              Match.objectLike({ StorageClass: 'STANDARD_IA', TransitionInDays: 30 }),
-              Match.objectLike({ StorageClass: 'GLACIER', TransitionInDays: 90 }),
-            ]),
+            // The whole list: a Glacier step here makes older recordings unplayable
+            Transitions: [{ StorageClass: 'STANDARD_IA', TransitionInDays: 30 }],
           }),
         ]),
       },
