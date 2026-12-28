@@ -23,7 +23,14 @@ test.describe('Accessibility', () => {
   test('home page has no serious/critical a11y violations', async ({ page }) => {
     await installMocks(page, { events: homeEvents });
     await page.goto('/');
-    await page.locator('#events-list .card').first().waitFor();
+    await page.locator('#sessions-list .session').first().waitFor();
+    expect(await violations(page)).toEqual([]);
+  });
+
+  test('home page with nothing scheduled has no serious/critical a11y violations', async ({ page }) => {
+    await installMocks(page, { events: homeEvents.filter((e) => e.status === 'ended') });
+    await page.goto('/');
+    await page.locator('#sessions-note button').waitFor();
     expect(await violations(page)).toEqual([]);
   });
 

@@ -13,7 +13,7 @@ test.describe('Auth modal', () => {
   });
 
   test('opens the sign-in form with email + password fields', async ({ page }) => {
-    await page.getByRole('button', { name: 'Sign In' }).click();
+    await page.locator('#nav-auth').getByRole('button', { name: 'Sign in' }).click();
 
     await expect(page.locator('#auth-modal-overlay')).toBeVisible();
     await expect(page.locator('#auth-email')).toBeVisible();
@@ -21,7 +21,7 @@ test.describe('Auth modal', () => {
   });
 
   test('opens the sign-up form with a display-name field', async ({ page }) => {
-    await page.getByRole('button', { name: 'Sign Up' }).click();
+    await page.locator('#nav-auth').getByRole('button', { name: 'Sign up' }).click();
 
     await expect(page.locator('#auth-modal-overlay')).toBeVisible();
     await expect(page.locator('#auth-name')).toBeVisible();

@@ -10,8 +10,8 @@ To rebrand the platform, you need to change values in **4 files**:
 
 | File | What to change |
 |------|---------------|
-| `frontend/index.html` | Page title, meta description, nav brand name |
-| `frontend/js/app.js` | Hero title, hero subtitle |
+| `frontend/index.html` | Page title, meta description, nav brand name, footer line |
+| `frontend/js/app.js` | Landing page copy |
 | `frontend/css/styles.css` | Color scheme (CSS custom properties) |
 | `cdk/lambda/email-sender/templates.js` | Email platform name, brand color, sender email |
 
@@ -25,9 +25,8 @@ To rebrand the platform, you need to change values in **4 files**:
 |----------|------|-------------|
 | Browser tab title | `frontend/index.html` | `<title>` tag |
 | Meta description | `frontend/index.html` | `<meta name="description">` |
-| Nav bar brand | `frontend/index.html` | `.nav__brand` span |
-| Homepage hero | `frontend/js/app.js` | `hero__title` in `HomePage()` |
-| Homepage subtitle | `frontend/js/app.js` | `hero__subtitle` in `HomePage()` |
+| Nav bar brand | `frontend/index.html` | `.nav__brand` link |
+| Contact link for hosts | `frontend/js/app.js` | `GITHUB_URL` |
 | Email subject prefix | `cdk/lambda/email-sender/templates.js` | `PLATFORM_NAME` constant |
 | Email header | `cdk/lambda/email-sender/templates.js` | `PLATFORM_NAME` in `wrapHtml()` |
 | Email footer | `cdk/lambda/email-sender/templates.js` | `PLATFORM_NAME` in `textFooter()` |
@@ -43,7 +42,7 @@ const PLATFORM_NAME = 'Your Community Meetups';
 <!-- frontend/index.html -->
 <title>Your Community Meetups</title>
 <meta name="description" content="Your Community Meetups — Live virtual events for your group">
-<span>Your Community Meetups</span>
+<a href="#/" class="nav__brand">Your Community Meetups</a>
 ```
 
 ---
@@ -56,26 +55,23 @@ Colors are used in two places:
 
 ### CSS (frontend/css/styles.css)
 
-The stylesheet uses CSS custom properties at the top:
+The stylesheet has two sets of CSS custom properties at the top. The nav, footer and landing page use the first; every other page uses the second:
 
 ```css
 :root {
-  --color-primary: #FF9900;        /* Main brand color (buttons, links, accents) */
-  --color-primary-dark: #EC7211;   /* Hover state */
-  --color-bg-dark: #232F3E;        /* Dark backgrounds (nav, footer) */
-  --color-bg-darker: #161E2D;      /* Darkest background (live session) */
+  /* Nav, footer, landing page */
+  --ink: #1B2533;                  /* Text, dark buttons, footer */
+  --page: #F3F5F8;                 /* Hero background */
+  --accent: #FF9900;               /* Sign-up button, host section */
+
+  /* Other pages */
+  --color-primary: #FF9900;        /* Buttons, accents */
+  --color-secondary: #232F3E;      /* Headings, outline buttons */
+  --color-bg-dark: #161E2D;        /* Live session background */
 }
 ```
 
-Change these to your brand colors. For example, for a blue theme:
-```css
-:root {
-  --color-primary: #0066CC;
-  --color-primary-dark: #004C99;
-  --color-bg-dark: #1a1a2e;
-  --color-bg-darker: #0f0f1a;
-}
-```
+Change these to your brand colors.
 
 ### JavaScript (live-session.js)
 
@@ -164,47 +160,23 @@ email: cognito.UserPoolEmail.withSES({
 
 ## 5. Logo / Brand Icon
 
-### Current: Cloud emoji (☁) in the nav bar
+### Current: none, the nav bar shows the name in text
 
-```html
-<!-- frontend/index.html -->
-<span class="nav__brand-icon" aria-hidden="true">☁</span>
-```
-
-Replace with your logo:
-- **Emoji**: Change `☁` to any emoji
-- **Image**: Replace with `<img src="logo.png" alt="Logo" style="height: 24px;">`
-- **SVG**: Inline an SVG for best quality
+To add a logo, put an `<img>` or inline SVG inside the `.nav__brand` link in `frontend/index.html`.
 
 ---
 
 ## 6. Hero Section / Landing Page Copy
 
-### Current copy:
-- Title: "AWS Virtual Meetups"
-- Subtitle: "Join live virtual meetups hosted by AWS user groups. Learn, connect, and grow with the community."
-
-### To change:
-
-In `frontend/js/app.js`, find the `HomePage()` function:
-
-```javascript
-<h1 class="hero__title">Your Community Name</h1>
-<p class="hero__subtitle">Your custom tagline describing what your community does.</p>
-```
+In `frontend/js/app.js`, the `HomePage()` function holds all of the landing page copy: the headline and lead, the quote in the video call illustration, and the "Bring your user group" section. The session list comes from `GET /events`; each row shows the opening sentences of the event's description.
 
 ---
 
 ## 7. Footer
 
-### Current: "Powered by AWS"
+### Current: "Home of the Amazon Connect User Group, Americas. Run by community volunteers, not by Amazon Web Services."
 
-```html
-<!-- frontend/index.html -->
-<span>Powered by AWS</span>
-```
-
-Change to your preferred attribution or remove entirely.
+Edit the `<footer>` in `frontend/index.html`. If your site has AWS in its name, keep a line saying it isn't run by Amazon Web Services.
 
 ---
 

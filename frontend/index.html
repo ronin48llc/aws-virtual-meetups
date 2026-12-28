@@ -9,20 +9,14 @@
 </head>
 <body>
   <!-- Navigation -->
-  <nav class="nav" role="navigation" aria-label="Main navigation">
-    <div class="nav__inner">
-      <a href="#/" class="nav__brand" aria-label="AWS Virtual Meetups Home">
-        <span class="nav__brand-icon" aria-hidden="true">☁</span>
-        <span>AWS Virtual Meetups</span>
-      </a>
-      <ul class="nav__links">
-        <li><a href="#/" class="nav__link" data-route="/">Events</a></li>
-        <li><a href="#/manage" class="nav__link" data-route="/manage">Manage Events</a></li>
-      </ul>
-      <div class="nav__auth" id="nav-auth">
-        <button class="btn btn--primary" data-action="show-auth-modal" data-mode="signin">Sign In</button>
-        <button class="btn btn--outline" style="color: white; border-color: rgba(255,255,255,0.3); margin-left: 8px;" data-action="show-auth-modal" data-mode="signup">Sign Up</button>
-      </div>
+  <nav class="nav" aria-label="Main navigation">
+    <a href="#/" class="nav__brand">AWS Virtual Meetups</a>
+    <a href="#/sessions" class="nav__link" data-route="/sessions">Sessions</a>
+    <a href="#/host" class="nav__link" data-route="/host">Host one</a>
+    <a href="#/manage" class="nav__link" data-route="/manage" hidden>Manage events</a>
+    <div class="nav__auth" id="nav-auth">
+      <button class="nav__link" data-action="show-auth-modal" data-mode="signin">Sign in</button>
+      <button class="btn btn--accent" data-action="show-auth-modal" data-mode="signup">Sign up</button>
     </div>
   </nav>
 
@@ -30,13 +24,8 @@
   <main id="app" role="main"></main>
 
   <!-- Footer -->
-  <footer class="footer" role="contentinfo">
-    <div class="footer__inner">
-      <div class="footer__badge">
-        <span class="footer__badge-icon" aria-hidden="true"></span>
-        <span>Powered by AWS</span>
-      </div>
-    </div>
+  <footer class="footer">
+    <p>Home of the Amazon Connect User Group, Americas. Run by community volunteers, not by Amazon Web Services.</p>
   </footer>
 
   <!-- Auth Modal -->
