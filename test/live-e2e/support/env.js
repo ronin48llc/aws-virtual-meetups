@@ -10,10 +10,12 @@ module.exports = {
   // to the dev pool; override for prod.
   USER_POOL_ID: process.env.LIVE_E2E_USER_POOL_ID || 'us-east-1_Z8YDS0abS',
   // Personas created at global-setup, torn down at global-teardown. The
-  // password is randomized per run.
+  // password is randomized per run. The app really emails these addresses, so
+  // they are SES mailbox simulator inboxes: undeliverable ones would count as
+  // bounces against the account's sending reputation.
   PERSONAS: {
-    presenter: { email: 'live-e2e-presenter@test.invalid', name: 'E2E Presenter', role: 'organizer' },
-    attendee: { email: 'live-e2e-attendee@test.invalid', name: 'E2E Attendee', role: 'member' },
+    presenter: { email: 'success+live-e2e-presenter@simulator.amazonses.com', name: 'E2E Presenter', role: 'organizer' },
+    attendee: { email: 'success+live-e2e-attendee@simulator.amazonses.com', name: 'E2E Attendee', role: 'member' },
   },
   // How long the presenter stays live so IVS produces a real recording.
   LIVE_HOLD_MS: parseInt(process.env.LIVE_HOLD_MS || String(2 * 60 * 1000), 10),
