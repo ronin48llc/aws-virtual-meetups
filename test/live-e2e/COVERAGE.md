@@ -45,7 +45,7 @@ E2E, **S** = smoke.
 | Waiting room + auto-join on go-live | Attendee | `attendee in the waiting room auto-joins…` | — |
 | Publish webcam + mic to IVS stage | Presenter | same (self-view assertion) | — |
 | Screen + webcam composited into ONE published stream (1280x720 canvas, PiP, letterboxed) | Presenter | `screen share composites with the webcam` | — |
-| PROGRAM self-view (presenter sees the true published feed, labeled) | Presenter | same (`#program-badge`) | — |
+| PROGRAM self-view (presenter sees the true published feed, labeled, with nothing on top of it) | Presenter | same (`#program-badge`, single video) | M (presenter-view, checks pixels) |
 | Chat autoscroll only when reader is at bottom | — | — | frontend unit (chat-autoscroll) |
 | Composition starts / records to S3 | Presenter | proven by the *after* recording step | U (session-manager), verified live 2026-07-05 |
 | Go Live transition | Presenter | `…auto-joins when the presenter goes live` | U |
