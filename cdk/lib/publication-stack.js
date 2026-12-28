@@ -46,7 +46,7 @@ class PublicationStack extends Stack {
     // -------------------------------------------------------
     const publisherFunction = new lambda.Function(this, 'PublisherFunction', {
       functionName: withEnv(this, 'VirtualMeetup-Publisher'),
-      runtime: lambda.Runtime.NODEJS_20_X,
+      runtime: lambda.Runtime.NODEJS_24_X,
       handler: 'index.handler',
       code: lambda.Code.fromAsset(path.join(__dirname, '../lambda/publisher/')),
       timeout: Duration.minutes(5),

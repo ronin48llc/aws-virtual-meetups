@@ -81,7 +81,7 @@ class ApiStack extends Stack {
     // Event CRUD Lambda
     const eventCrudFn = new lambda.Function(this, 'EventCrudFunction', {
       functionName: withEnv(this, 'VirtualMeetup-EventCrud'),
-      runtime: lambda.Runtime.NODEJS_20_X,
+      runtime: lambda.Runtime.NODEJS_24_X,
       handler: 'event-crud/index.handler',
       code: lambda.Code.fromAsset(lambdaCodePath),
       timeout: Duration.seconds(30),
@@ -102,7 +102,7 @@ class ApiStack extends Stack {
     // Session Manager Lambda
     const sessionManagerFn = new lambda.Function(this, 'SessionManagerFunction', {
       functionName: withEnv(this, 'VirtualMeetup-SessionManager'),
-      runtime: lambda.Runtime.NODEJS_20_X,
+      runtime: lambda.Runtime.NODEJS_24_X,
       handler: 'session-manager/index.handler',
       code: lambda.Code.fromAsset(lambdaCodePath),
       timeout: Duration.seconds(30),
@@ -125,7 +125,7 @@ class ApiStack extends Stack {
     // a true hang. See #42.
     const tokenGeneratorFn = new lambda.Function(this, 'TokenGeneratorFunction', {
       functionName: withEnv(this, 'VirtualMeetup-TokenGenerator'),
-      runtime: lambda.Runtime.NODEJS_20_X,
+      runtime: lambda.Runtime.NODEJS_24_X,
       handler: 'token-generator/index.handler',
       code: lambda.Code.fromAsset(lambdaCodePath),
       timeout: Duration.seconds(15),
@@ -141,7 +141,7 @@ class ApiStack extends Stack {
     // Anonymous Token Lambda
     const anonymousTokenFn = new lambda.Function(this, 'AnonymousTokenFunction', {
       functionName: withEnv(this, 'VirtualMeetup-AnonymousToken'),
-      runtime: lambda.Runtime.NODEJS_20_X,
+      runtime: lambda.Runtime.NODEJS_24_X,
       handler: 'anonymous-token/index.handler',
       code: lambda.Code.fromAsset(lambdaCodePath),
       timeout: Duration.seconds(30),
@@ -162,7 +162,7 @@ class ApiStack extends Stack {
     // Observed p99 under 1s; 15s is comfortable margin. See #42.
     const signupFn = new lambda.Function(this, 'SignupFunction', {
       functionName: withEnv(this, 'VirtualMeetup-Signup'),
-      runtime: lambda.Runtime.NODEJS_20_X,
+      runtime: lambda.Runtime.NODEJS_24_X,
       handler: 'signup/index.handler',
       code: lambda.Code.fromAsset(lambdaCodePath),
       timeout: Duration.seconds(15),
@@ -180,7 +180,7 @@ class ApiStack extends Stack {
     // presented in the $connect query string (issue #4).
     const wsConnectFn = new lambda.Function(this, 'WsConnectFunction', {
       functionName: withEnv(this, 'VirtualMeetup-WsConnect'),
-      runtime: lambda.Runtime.NODEJS_20_X,
+      runtime: lambda.Runtime.NODEJS_24_X,
       handler: 'websocket/connect.handler',
       code: lambda.Code.fromAsset(lambdaCodePath),
       timeout: Duration.seconds(10),
@@ -198,7 +198,7 @@ class ApiStack extends Stack {
     // WebSocket Disconnect Lambda
     const wsDisconnectFn = new lambda.Function(this, 'WsDisconnectFunction', {
       functionName: withEnv(this, 'VirtualMeetup-WsDisconnect'),
-      runtime: lambda.Runtime.NODEJS_20_X,
+      runtime: lambda.Runtime.NODEJS_24_X,
       handler: 'websocket/disconnect.handler',
       code: lambda.Code.fromAsset(lambdaCodePath),
       timeout: Duration.seconds(10),
@@ -217,7 +217,7 @@ class ApiStack extends Stack {
     // any deeper validation (e.g., revocation lookup) will use them too.
     const wsSignalingFn = new lambda.Function(this, 'WsSignalingFunction', {
       functionName: withEnv(this, 'VirtualMeetup-WsSignaling'),
-      runtime: lambda.Runtime.NODEJS_20_X,
+      runtime: lambda.Runtime.NODEJS_24_X,
       handler: 'websocket/signaling.handler',
       code: lambda.Code.fromAsset(lambdaCodePath),
       timeout: Duration.seconds(10),

@@ -221,7 +221,7 @@ describe('AuthStack', () => {
     test('creates an Admin API Lambda function', () => {
       template.hasResourceProperties('AWS::Lambda::Function', {
         FunctionName: 'VirtualMeetup-AdminApi-dev',
-        Runtime: 'nodejs20.x',
+        Runtime: 'nodejs24.x',
         Handler: 'index.handler',
         Timeout: 30,
       });

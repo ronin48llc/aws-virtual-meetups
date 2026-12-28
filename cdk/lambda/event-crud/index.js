@@ -910,7 +910,7 @@ const CAPTION_CUE_LAST_MS = 4000;
  */
 const CAPTIONS_RATE_LIMIT_PER_MIN = 30;
 
-// Lazily created: @aws-sdk/client-translate ships with the nodejs20 Lambda
+// Lazily created: @aws-sdk/client-translate ships with the nodejs24 Lambda
 // runtime but is not a local dev dependency, so it is required only when the
 // captions route actually needs an on-demand translation.
 let translateClient = null;

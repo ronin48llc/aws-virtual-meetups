@@ -175,7 +175,7 @@ class AuthStack extends Stack {
     // Requirements: 25.5
     const adminApiFunction = new lambda.Function(this, 'AdminApiFunction', {
       functionName: withEnv(this, 'VirtualMeetup-AdminApi'),
-      runtime: lambda.Runtime.NODEJS_20_X,
+      runtime: lambda.Runtime.NODEJS_24_X,
       handler: 'index.handler',
       code: lambda.Code.fromAsset(path.join(__dirname, '../lambda/admin-api/')),
       timeout: Duration.seconds(30),

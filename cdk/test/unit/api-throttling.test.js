@@ -92,7 +92,7 @@ describe('stage/route creation ordering (fresh-create fix)', () => {
     const stack = new Stack(app, 'OrderingStack');
     const httpApi = new HttpApi(stack, 'TestApi', { apiName: 'TestApi' });
     const fn = new lambda.Function(stack, 'Fn', {
-      runtime: lambda.Runtime.NODEJS_20_X,
+      runtime: lambda.Runtime.NODEJS_24_X,
       handler: 'index.handler',
       code: lambda.Code.fromInline('exports.handler = async () => ({});'),
     });
