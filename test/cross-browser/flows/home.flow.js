@@ -12,7 +12,7 @@ module.exports = async function home(driver, { baseUrl }) {
   const hero = await driver.wait(until.elementLocated(By.css('.hero__title')), 15000);
   await driver.wait(until.elementIsVisible(hero), 15000);
   const text = await hero.getText();
-  if (!/AWS Virtual Meetups/i.test(text)) {
+  if (!/user group/i.test(text)) {
     throw new Error(`unexpected hero title: "${text}"`);
   }
 };

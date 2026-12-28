@@ -4,8 +4,8 @@ const { test, expect } = require('@playwright/test');
 const { installMocks } = require('../support/mocks');
 const { seedAuth } = require('../support/auth');
 
-// The "Manage Events" nav entry is organizer-gated by updateAuthUI(), which
-// toggles the link's parent <li> based on the decoded custom:role claim.
+// The "Manage events" nav entry is organizer-gated by updateAuthUI(), which
+// hides the link based on the decoded custom:role claim.
 test.describe('Organizer gating of Manage Events', () => {
   const manageLink = '[data-route="/manage"]';
 

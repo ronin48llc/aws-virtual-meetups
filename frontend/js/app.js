@@ -2,7 +2,9 @@
  * App Module — Client-Side Router & Application Shell
  *
  * Hash-based SPA router with page components for:
- *   /              — Home (event listing)
+ *   /              — Home (landing page)
+ *   /sessions      — Home, scrolled to the session list
+ *   /host          — Home, scrolled to the hosting section
  *   /events/:id    — Event detail / landing page
  *   /events/:id/waiting — Waiting room
  *   /events/:id/live    — Live session
@@ -14,10 +16,16 @@ const App = (() => {
   let currentRoute = null;
   let appContainer = null;
 
+  // Landing page sections with their own address. A plain "#sessions" link
+  // can't work here because the hash is the route.
+  const HOME_SECTIONS = { '/sessions': 'sessions', '/host': 'host' };
+
   // --- Route definitions ---
 
   function defineRoutes() {
     route('/', HomePage);
+    route('/sessions', HomePage);
+    route('/host', HomePage);
     route('/events/:id', EventDetailPage);
     route('/events/:id/waiting', WaitingRoomPage);
     route('/events/:id/live', LiveSessionPage);
@@ -80,6 +88,38 @@ const App = (() => {
     return hash.startsWith('/') ? hash : '/' + hash;
   }
 
+  function isHomePath(path) {
+    return path === '/' || Object.prototype.hasOwnProperty.call(HOME_SECTIONS, path);
+  }
+
+  /**
+   * Scroll to the landing page section a path names, or to the top.
+   * @param {string} path
+   */
+  function scrollToRoute(path) {
+    const section = isHomePath(path) && document.getElementById(HOME_SECTIONS[path]);
+    if (section) {
+      section.scrollIntoView();
+      // Keyboard and screen reader users continue from the section too.
+      section.focus({ preventScroll: true });
+    } else {
+      window.scrollTo(0, 0);
+    }
+  }
+
+  /**
+   * Render the new route, or only scroll when moving within the landing page.
+   */
+  function handleRouteChange() {
+    const path = getCurrentPath();
+    if (isHomePath(path) && currentRoute && isHomePath(currentRoute.path)) {
+      currentRoute.path = path;
+    } else {
+      render();
+    }
+    scrollToRoute(path);
+  }
+
   /**
    * Render the current route.
    */
@@ -118,13 +158,10 @@ const App = (() => {
    * @param {string} path
    */
   function updateNavActiveState(path) {
-    document.querySelectorAll('.nav__link').forEach((link) => {
-      const href = link.getAttribute('data-route');
-      if (href === path || (href === '/' && path === '/') || (href !== '/' && path.startsWith(href))) {
-        link.classList.add('nav__link--active');
-      } else {
-        link.classList.remove('nav__link--active');
-      }
+    document.querySelectorAll('.nav__link[data-route]').forEach((link) => {
+      const route = link.getAttribute('data-route');
+      // Section links share one page, so none of them is "the current page".
+      link.classList.toggle('nav__link--active', !isHomePath(route) && path.startsWith(route));
     });
 
     // Update auth UI
@@ -151,19 +188,19 @@ const App = (() => {
           } catch (e) {}
         }
       }
-      manageLink.parentElement.style.display = isOrganizer ? '' : 'none';
+      manageLink.hidden = !isOrganizer;
     }
 
     if (Auth.isAuthenticated()) {
       const user = Auth.getCurrentUser();
       authContainer.innerHTML = `
-        <a href="#/profile" class="nav__link" style="cursor: pointer; font-size: 13px;">${escapeHtml(user.displayName || user.email)}</a>
-        <button class="btn btn--outline" style="color: white; border-color: rgba(255,255,255,0.3);" data-action="sign-out">Sign Out</button>
+        <a href="#/profile" class="nav__link nav__user">${escapeHtml(user.displayName || user.email)}</a>
+        <button class="nav__link" data-action="sign-out">Sign out</button>
       `;
     } else {
       authContainer.innerHTML = `
-        <button class="btn btn--primary" data-action="show-auth-modal" data-mode="signin">Sign In</button>
-        <button class="btn btn--outline" style="color: white; border-color: rgba(255,255,255,0.3); margin-left: 8px;" data-action="show-auth-modal" data-mode="signup">Sign Up</button>
+        <button class="nav__link" data-action="show-auth-modal" data-mode="signin">Sign in</button>
+        <button class="btn btn--accent" data-action="show-auth-modal" data-mode="signup">Sign up</button>
       `;
     }
   }
@@ -352,207 +389,186 @@ const App = (() => {
   function handleSignOut() {
     Auth.signOut();
     navigate('/');
+    render(); // already on the landing page, the route change won't re-render it
   }
 
   // --- Page Components ---
 
   function HomePage() {
-    // Only show "Create Event" for organizers
-    var createBtn = '';
-    if (Auth.isAuthenticated()) {
-      var user = Auth.getCurrentUser();
-      if (user && user.idToken) {
-        try {
-          var payload = JSON.parse(atob(user.idToken.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
-          if (payload['custom:role'] === 'organizer') {
-            createBtn = '<a href="#/manage" class="btn btn--primary">Create Event</a>';
-          }
-        } catch (e) {}
-      }
-    }
-
-    // Load events after render
-    setTimeout(loadHomeEvents, 0);
+    // Load sessions after render
+    setTimeout(loadSessions, 0);
 
     return `
-      <div class="page-content">
-        <div class="container">
-          <section class="hero">
-            <h1 class="hero__title">AWS Virtual Meetups</h1>
-            <p class="hero__subtitle">Join live virtual meetups hosted by AWS user groups. Learn, connect, and grow with the community.</p>
-            ${createBtn}
-          </section>
-          <section class="mt-lg">
-            <input type="text" id="event-search" placeholder="Search events..." data-action="filter-events" style="width: 100%; max-width: 400px; padding: 10px 16px; border: 1px solid #D1D5DB; border-radius: 4px; font-size: 14px; margin-bottom: 16px;">
-          </section>
-          <section class="mt-lg">
-            <h2>Popular Events</h2>
-            <div class="grid grid--events mt-md" id="popular-events-list">
-              <div class="card">
-                <p class="card__description">Loading popular events...</p>
-              </div>
+      <div class="landing">
+        <section class="hero">
+          <div class="hero__copy">
+            <h1 class="hero__title">A user group you can attend from the couch</h1>
+            <p class="hero__lead">Live sessions hosted by AWS user groups. Real demos, open questions, and no one scans your badge.</p>
+            <a class="btn btn--dark" href="#/sessions">See the sessions</a>
+          </div>
+          <div class="call" role="img" aria-label="A video call grid with one presenter and several attendees">
+            <div class="call__stage">
+              <span class="call__quote">“You get to share what you learned a week, not a month, later.”</span>
+              <span class="call__source">From the re:Invent re:Cap session</span>
             </div>
-          </section>
-          <section class="mt-lg">
-            <h2>Live Now</h2>
-            <div class="grid grid--events mt-md" id="events-live">
-              <div class="card"><p class="card__description" style="color: #5a6b7b;">No live events right now.</p></div>
-            </div>
-          </section>
-          <section class="mt-lg">
-            <h2>Upcoming Events</h2>
-            <div class="grid grid--events mt-md" id="events-list">
-              <div class="card">
-                <p class="card__description">Loading events...</p>
-              </div>
-            </div>
-          </section>
-          <section class="mt-lg">
-            <h2>Past Events</h2>
-            <div class="grid grid--events mt-md" id="events-past">
-              <div class="card"><p class="card__description" style="color: #5a6b7b;">Loading past events...</p></div>
-            </div>
-          </section>
-        </div>
+            <div class="call__tile call__tile--orange"><svg aria-hidden="true" viewBox="0 0 80 60"><circle cx="40" cy="26" r="13" fill="#1B2533"></circle><path d="M14 60c0-14 12-19 26-19s26 5 26 19z" fill="#1B2533"></path></svg></div>
+            <div class="call__tile call__tile--blue"><svg aria-hidden="true" viewBox="0 0 80 60"><path d="M24 44V26c0-20 32-20 32 0v18z" fill="#0B3F73"></path><circle cx="40" cy="28" r="11" fill="#F3F5F8"></circle><path d="M14 60c0-14 12-18 26-18s26 4 26 18z" fill="#0B3F73"></path></svg></div>
+            <div class="call__tile call__tile--gray"><svg aria-hidden="true" viewBox="0 0 80 60"><path d="M24 60V30l-3-15 11 7h16l11-7-3 15v30z" fill="#4A5668"></path><circle cx="34" cy="34" r="2.6" fill="#ffffff"></circle><circle cx="46" cy="34" r="2.6" fill="#ffffff"></circle></svg></div>
+          </div>
+        </section>
+
+        <section class="sessions" id="sessions" tabindex="-1" aria-labelledby="sessions-title">
+          <div class="sessions__head">
+            <h2 id="sessions-title">Sessions</h2>
+            <p id="sessions-note" role="status">Loading sessions…</p>
+          </div>
+          <ul class="sessions__list" id="sessions-list"></ul>
+          <button type="button" class="btn btn--dark sessions__more" id="sessions-load-more" hidden>Load more</button>
+        </section>
+
+        <section class="host" id="host" tabindex="-1" aria-labelledby="host-title">
+          <h2 id="host-title">Bring your user group</h2>
+          <div class="host__copy">
+            <p>Registration, event pages, reminders, and the live room are already here: chat, Q&amp;A, raised hands, captions, and a recording afterward. Your group brings the speaker.</p>
+            <a class="btn btn--dark" href="#/manage">Host a session</a>
+          </div>
+        </section>
       </div>
     `;
   }
 
-  function renderEventCard(evt) {
-    var startDate = evt.scheduledStart ? new Date(evt.scheduledStart).toLocaleString() : 'TBD';
-    var eventUrl = '#/events/' + (evt.eventId || evt.id);
-    var durationInfo = '';
-    if (evt.durationMinutes) {
-      durationInfo = '<p class="card__meta" style="color: #555;">Duration: ' + escapeHtml(formatDurationMinutes(evt.durationMinutes)) + '</p>';
-    }
-    var status = evt.status || 'scheduled';
-    var badgeClass, badgeLabel;
-    if (status === 'live' || status === 'staging') {
-      badgeClass = 'badge--live';
-      badgeLabel = '● LIVE';
-    } else if (status === 'ended' || status === 'published') {
-      badgeClass = 'badge--ended';
-      badgeLabel = 'Past';
-    } else {
-      badgeClass = 'badge--upcoming';
-      badgeLabel = 'Upcoming';
-    }
-    return '<div class="card">' +
-      '<span class="badge ' + badgeClass + '">' + badgeLabel + '</span>' +
-      '<h3 class="card__title mt-sm">' + escapeHtml(evt.title || 'Untitled') + '</h3>' +
-      '<p class="card__meta">' + escapeHtml(startDate) + '</p>' +
-      durationInfo +
-      '<p class="card__description">' + escapeHtml(evt.description || '') + '</p>' +
-      '<a href="' + eventUrl + '" class="btn btn--outline mt-md">View Event</a>' +
-    '</div>';
-  }
+  /**
+   * Shorten an event description to a list-row summary: as many whole
+   * sentences as fit, or a cut at a word when the first one is too long.
+   * @param {string} text
+   * @param {number} [max]
+   * @returns {string}
+   */
+  function summarize(text, max = 200) {
+    const clean = String(text || '').replace(/\s+/g, ' ').trim();
+    if (clean.length <= max) return clean;
 
-  function renderPopular(events, popularContainer) {
-    if (!popularContainer) return;
-    var sorted = events.slice().sort(function(a, b) {
-      return (b.signupCount || 0) - (a.signupCount || 0);
-    });
-    var popularHtml = '';
-    var popularCount = Math.min(sorted.length, 3);
-    for (var j = 0; j < popularCount; j++) {
-      var pEvt = sorted[j];
-      var pStartDate = pEvt.scheduledStart ? new Date(pEvt.scheduledStart).toLocaleString() : 'TBD';
-      var pEventUrl = '#/events/' + (pEvt.eventId || pEvt.id);
-      popularHtml += '<div class="card">' +
-        '<span class="badge badge--upcoming">🔥 Popular</span>' +
-        '<h3 class="card__title mt-sm">' + escapeHtml(pEvt.title || 'Untitled') + '</h3>' +
-        '<p class="card__meta">' + escapeHtml(pStartDate) + '</p>' +
-        '<p class="card__description">' + escapeHtml(pEvt.description || '') + '</p>' +
-        '<a href="' + pEventUrl + '" class="btn btn--outline mt-md">View Event</a>' +
-      '</div>';
+    // Descriptions often lose their line breaks ("...later.This edition"),
+    // so a capital straight after a lowercase word and a stop ends one too.
+    const sentenceEnd = /[.!?]+["'”’)]*(?=\s)|[a-z)][.!?](?=[A-Z])/g;
+    let end = 0;
+    for (const match of clean.matchAll(sentenceEnd)) {
+      const stop = match.index + match[0].length;
+      if (stop > max) break;
+      end = stop;
     }
-    popularContainer.innerHTML = popularHtml || '<div class="card"><p class="card__description">No events yet.</p></div>';
+    if (end) return clean.slice(0, end);
+    return clean.slice(0, clean.lastIndexOf(' ', max)).replace(/[\s,;:–-]+$/, '') + '…';
   }
 
   /**
-   * Load upcoming events from the API and render them on the homepage.
-   * Follows `nextCursor` via a "Load more" button so the GET /events endpoint
-   * stays bounded per request.
+   * Where an event sits in the session list: 'live', 'upcoming' or 'past'.
+   * A scheduled event whose end time has gone by never ran, so it isn't
+   * advertised as upcoming.
    */
-  async function loadHomeEvents() {
-    var container = document.getElementById('events-list');
-    var popularContainer = document.getElementById('popular-events-list');
-    var liveContainer = document.getElementById('events-live');
-    var pastContainer = document.getElementById('events-past');
-    if (!container) return;
+  function sessionPhase(evt) {
+    if (evt.status === 'live' || evt.status === 'staging') return 'live';
+    if (evt.status !== 'scheduled') return 'past';
+    return evt.scheduledEnd && new Date(evt.scheduledEnd) < new Date() ? 'past' : 'upcoming';
+  }
 
-    var apiBase = window.API_BASE_URL || '/api';
-    var accumulated = [];
+  /**
+   * Live sessions first, then the next one up, then past ones, newest first.
+   */
+  function sortSessions(events) {
+    const rank = { live: 0, upcoming: 1, past: 2 };
+    const time = (evt) => new Date(evt.scheduledStart || 0).getTime();
+    return events.slice().sort((a, b) => {
+      const phase = sessionPhase(a);
+      return rank[phase] - rank[sessionPhase(b)] ||
+        (phase === 'upcoming' ? time(a) - time(b) : time(b) - time(a));
+    });
+  }
 
-    async function fetchPage(cursor) {
-      var url = apiBase + '/events';
-      if (cursor) url += '?cursor=' + encodeURIComponent(cursor);
-      var res = await fetch(url);
-      if (!res.ok) throw new Error('Failed to load events');
-      return res.json();
+  function renderSession(evt, showYear) {
+    const start = evt.scheduledStart ? new Date(evt.scheduledStart) : null;
+    const phase = sessionPhase(evt);
+
+    let date = 'TBD';
+    if (start) {
+      date = `<time datetime="${escapeHtml(evt.scheduledStart)}">` +
+        escapeHtml(start.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })) +
+        (showYear ? ` <span class="session__year">${start.getFullYear()}</span>` : '') +
+        '</time>';
     }
 
-    function renderSections(nextCursor) {
-      var live = accumulated.filter(function(e) { return e.status === 'live' || e.status === 'staging'; });
-      var upcoming = accumulated.filter(function(e) { return e.status === 'scheduled'; });
-      var past = accumulated.filter(function(e) { return e.status === 'ended' || e.status === 'published'; });
-
-      // Live section
-      if (liveContainer) {
-        liveContainer.innerHTML = live.length
-          ? live.map(renderEventCard).join('')
-          : '<div class="card"><p class="card__description" style="color: #5a6b7b;">No live events right now.</p></div>';
-      }
-
-      // Upcoming section
-      var upcomingHtml = '';
-      for (var i = 0; i < upcoming.length; i++) {
-        upcomingHtml += renderEventCard(upcoming[i]);
-      }
-      if (nextCursor) {
-        upcomingHtml += '<div class="card" style="text-align: center;">' +
-          '<button type="button" class="btn btn--outline" id="events-load-more">Load more</button>' +
-          '</div>';
-      }
-      container.innerHTML = upcomingHtml || '<div class="card"><p class="card__description">No upcoming events. Check back soon!</p></div>';
-
-      if (nextCursor) {
-        var btn = document.getElementById('events-load-more');
-        if (btn) {
-          btn.addEventListener('click', async function() {
-            btn.disabled = true;
-            btn.textContent = 'Loading...';
-            try {
-              var nextData = await fetchPage(nextCursor);
-              var nextEvents = nextData.events || [];
-              accumulated = accumulated.concat(nextEvents);
-              renderSections(nextData.nextCursor);
-            } catch (_e) {
-              btn.disabled = false;
-              btn.textContent = 'Load more';
-            }
-          });
-        }
-      }
-
-      // Past section
-      if (pastContainer) {
-        pastContainer.innerHTML = past.length
-          ? past.map(renderEventCard).join('')
-          : '<div class="card"><p class="card__description" style="color: #5a6b7b;">No past events yet.</p></div>';
-      }
-
-      renderPopular(accumulated, popularContainer);
+    let status = '';
+    if (phase === 'live') {
+      status = `<p class="session__status session__status--live">${evt.status === 'live' ? 'Live now' : 'Starting soon'}</p>`;
+    } else if (phase === 'upcoming' && start) {
+      const when = start.toLocaleString('en-US', { weekday: 'long', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
+      status = `<p class="session__status">${escapeHtml(when)}</p>`;
     }
+
+    return `
+      <li class="session">
+        <span class="session__date">${date}</span>
+        <div class="session__body">
+          ${status}
+          <h3 class="session__title"><a href="#/events/${encodeURIComponent(evt.eventId || evt.id)}">${escapeHtml(evt.title || 'Untitled')}</a></h3>
+          <p class="session__summary">${escapeHtml(summarize(evt.description))}</p>
+        </div>
+      </li>`;
+  }
+
+  /**
+   * Fill the landing page's session list from GET /events. The endpoint is
+   * paged, newest first, so "Load more" brings in older sessions.
+   */
+  async function loadSessions() {
+    const list = document.getElementById('sessions-list');
+    const note = document.getElementById('sessions-note');
+    const more = document.getElementById('sessions-load-more');
+    if (!list) return;
+
+    let events = [];
+    let cursor = null;
+
+    async function loadPage() {
+      const query = cursor ? '?cursor=' + encodeURIComponent(cursor) : '';
+      const res = await fetch((window.API_BASE_URL || '/api') + '/events' + query);
+      if (!res.ok) throw new Error('Failed to load sessions');
+      const data = await res.json();
+      events = sortSessions(events.concat(data.events || []));
+      cursor = data.nextCursor;
+
+      const years = new Set(events.filter((e) => e.scheduledStart).map((e) => new Date(e.scheduledStart).getFullYear()));
+      years.add(new Date().getFullYear());
+      list.innerHTML = events.map((e) => renderSession(e, years.size > 1)).join('');
+      more.hidden = !cursor;
+
+      note.hidden = events.some((e) => sessionPhase(e) !== 'past');
+      note.innerHTML = Auth.isAuthenticated()
+        ? 'Nothing is on the calendar right now. Check back for the next one.'
+        : 'Nothing is on the calendar right now. <button type="button" class="sessions__signup" data-action="show-auth-modal" data-mode="signup">Sign up</button> and check back for the next one.';
+    }
+
+    more.addEventListener('click', async () => {
+      more.disabled = true;
+      more.textContent = 'Loading…';
+      try {
+        await loadPage();
+      } catch (_err) {
+        // The button stays, so the click can be repeated.
+      }
+      more.disabled = false;
+      more.textContent = 'Load more';
+    });
 
     try {
-      var data = await fetchPage(null);
-      accumulated = data.events || data || [];
-      renderSections(data.nextCursor);
+      await loadPage();
     } catch (_err) {
-      container.innerHTML = '<div class="card"><p class="card__description">Failed to load events.</p></div>';
-      if (pastContainer) pastContainer.innerHTML = '';
+      note.textContent = 'The sessions didn’t load. Refresh the page to try again.';
+      return;
     }
+
+    // The list just pushed the sections below it down the page.
+    if (HOME_SECTIONS[getCurrentPath()]) scrollToRoute(getCurrentPath());
   }
 
   function EventDetailPage(params) {
@@ -1134,27 +1150,6 @@ const App = (() => {
   }
 
   /**
-   * Filter events on the homepage by search term (Fix #4).
-   */
-  function filterEvents() {
-    var searchInput = document.getElementById('event-search');
-    if (!searchInput) return;
-    var term = searchInput.value.toLowerCase().trim();
-
-    var containers = [document.getElementById('events-list'), document.getElementById('popular-events-list')];
-    containers.forEach(function(container) {
-      if (!container) return;
-      var cards = container.querySelectorAll('.card');
-      cards.forEach(function(card) {
-        var title = (card.querySelector('.card__title') || {}).textContent || '';
-        var desc = (card.querySelector('.card__description') || {}).textContent || '';
-        var matches = !term || title.toLowerCase().indexOf(term) !== -1 || desc.toLowerCase().indexOf(term) !== -1;
-        card.style.display = matches ? '' : 'none';
-      });
-    });
-  }
-
-  /**
    * Profile page component (Fix #5).
    */
   function ProfilePage() {
@@ -1409,10 +1404,12 @@ const App = (() => {
       if (handler) handler(e, form);
     });
 
-    document.addEventListener('input', function(e) {
-      var t = e.target;
-      if (t && t.getAttribute && t.getAttribute('data-action') === 'filter-events') {
-        filterEvents();
+    // Following a link to the section already in the address bar changes no
+    // hash, so the browser fires nothing.
+    document.addEventListener('click', function(e) {
+      var link = e.target && e.target.closest ? e.target.closest('a[href^="#/"]') : null;
+      if (link && link.getAttribute('href') === window.location.hash && isHomePath(getCurrentPath())) {
+        scrollToRoute(getCurrentPath());
       }
     });
   }
@@ -1433,14 +1430,14 @@ const App = (() => {
     Auth.init();
 
     // Listen for hash changes
-    window.addEventListener('hashchange', render);
+    window.addEventListener('hashchange', handleRouteChange);
 
-    // While in a live session, open the Events nav link in a NEW TAB instead of
+    // While in a live session, open the landing page links in a NEW TAB instead of
     // routing the current tab away — otherwise an accidental click drops the user
     // out of the webinar. The broader "warn before leaving" UX is tracked in #163.
     document.addEventListener('click', function(e) {
-      var link = e.target && e.target.closest && e.target.closest('a.nav__link[data-route="/"]');
-      if (!link) return;
+      var link = e.target && e.target.closest && e.target.closest('a.nav__link[data-route]');
+      if (!link || !isHomePath(link.dataset.route)) return;
       if (getCurrentPath().includes('/live')) {
         e.preventDefault();
         window.open(link.href, '_blank', 'noopener');
@@ -1478,7 +1475,6 @@ const App = (() => {
     handleConfirm,
     handleSignOut,
     handleEventSignup,
-    filterEvents,
     showForgotPassword,
     handleForgotPassword,
     handleResetPassword,

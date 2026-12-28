@@ -2,43 +2,176 @@
 
 const { test, expect } = require('@playwright/test');
 const { installMocks } = require('../support/mocks');
-const { homeEvents } = require('../fixtures/events');
+const { seedAuth } = require('../support/auth');
+const { homeEvents, scheduledEvent, hoursFromNow, hoursAgo } = require('../fixtures/events');
 
-test.describe('Home / event listing', () => {
-  test.beforeEach(async ({ page }) => {
-    await installMocks(page, { events: homeEvents, pageSize: 3 });
-  });
+const pastEvent = (id, title, scheduledStart, description = '') =>
+  ({ eventId: id, title, description, status: 'ended', scheduledStart, durationMinutes: 60 });
 
-  test('renders the hero and fills the live / upcoming / past sections', async ({ page }) => {
+const titles = (page) => page.locator('#sessions-list .session__title');
+const topOf = (page, selector) =>
+  page.locator(selector).evaluate((el) => Math.round(el.getBoundingClientRect().top));
+
+test.describe('Home / session list', () => {
+  test('renders the hero, the hosting section and the volunteer footer', async ({ page }) => {
+    await installMocks(page, { events: homeEvents });
     await page.goto('/');
     await expect(
-      page.getByRole('heading', { name: 'AWS Virtual Meetups', level: 1 })
+      page.getByRole('heading', { name: 'A user group you can attend from the couch', level: 1 })
     ).toBeVisible();
-
-    await expect(page.locator('#events-live')).toContainText('Live Keynote');
-    await expect(page.locator('#events-list .card').first()).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Host a session' })).toHaveAttribute('href', '#/manage');
+    await expect(page.locator('footer')).toContainText('not by Amazon Web Services');
   });
 
-  test('search filters the upcoming list down to matches', async ({ page }) => {
+  test('lists live, then upcoming soonest first, then past newest first', async ({ page }) => {
+    await installMocks(page, {
+      pageSize: 10,
+      events: [...homeEvents, pastEvent('evt-older', 'Older Summit', hoursAgo(500))],
+    });
     await page.goto('/');
-    // Wait for the upcoming list to populate (2 scheduled cards on page 1).
-    await expect(page.locator('#events-list .card__title').first()).toBeVisible();
+    await expect(titles(page)).toHaveText([
+      'Live Keynote', 'Lambda Patterns', 'EventBridge Workshop', 'S3 Security',
+      'IAM Foundations', 'Past Summit', 'Older Summit',
+    ]);
+    await expect(page.locator('.session').nth(0)).toContainText('Live now');
+    await expect(page.locator('.session').nth(1).locator('.session__status')).toContainText(/day.*[AP]M/);
+    await expect(page.locator('.session').nth(5).locator('.session__status')).toHaveCount(0);
+  });
 
-    await page.fill('#event-search', 'lambda');
+  test('"Nothing is on the calendar" shows only when no session is coming up', async ({ page }) => {
+    await installMocks(page, { events: homeEvents });
+    await page.goto('/');
+    await expect(titles(page).first()).toBeVisible();
+    await expect(page.locator('#sessions-note')).toBeHidden();
+  });
 
-    const visibleTitles = page.locator('#events-list .card:visible .card__title');
-    await expect(visibleTitles).toHaveText([/Lambda/i]);
+  test('with only past sessions, a visitor is offered sign-up from the empty state', async ({ page }) => {
+    await installMocks(page, { events: [pastEvent('evt-1', 'Past Summit', hoursAgo(48))] });
+    await page.goto('/');
+    await expect(page.locator('#sessions-note')).toContainText('Nothing is on the calendar right now');
+    await page.locator('#sessions-note').getByRole('button', { name: 'Sign up' }).click();
+    await expect(page.locator('#auth-name')).toBeVisible();
+  });
+
+  test('a signed-in member is not asked to sign up again, and is after signing out', async ({ page }) => {
+    await installMocks(page, { events: [pastEvent('evt-1', 'Past Summit', hoursAgo(48))] });
+    await seedAuth(page, { role: 'member' });
+    await page.goto('/');
+    await expect(page.locator('#sessions-note')).toContainText('Check back for the next one');
+    await expect(page.locator('#sessions-note button')).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await expect(page.locator('#sessions-note button')).toBeVisible();
+  });
+
+  test('a scheduled session that never ran is not advertised as upcoming', async ({ page }) => {
+    await installMocks(page, {
+      events: [{ ...scheduledEvent, scheduledStart: hoursAgo(50), scheduledEnd: hoursAgo(49) }],
+    });
+    await page.goto('/');
+    await expect(titles(page)).toHaveText(['CDK Deep Dive']);
+    await expect(page.locator('.session__status')).toHaveCount(0);
+    await expect(page.locator('#sessions-note')).toBeVisible();
+  });
+
+  test('dates carry a year only when the list is not all from this year', async ({ page }) => {
+    const year = new Date().getFullYear();
+    await installMocks(page, { events: [pastEvent('evt-1', 'This Year', `${year}-01-01T18:00:00.000Z`)] });
+    await page.goto('/');
+    await expect(titles(page).first()).toBeVisible();
+    await expect(page.locator('.session__year')).toHaveCount(0);
+
+    await installMocks(page, {
+      events: [
+        pastEvent('evt-1', 'This Year', `${year}-01-01T18:00:00.000Z`),
+        pastEvent('evt-2', 'Last Year', `${year - 1}-06-10T18:00:00.000Z`),
+      ],
+    });
+    await page.reload();
+    await expect(page.locator('.session__year')).toHaveText([String(year), String(year - 1)]);
+  });
+
+  test('long descriptions are shortened at a sentence, and markup is not executed', async ({ page }) => {
+    const filler = ' Filler words that go on for quite a while'.repeat(8) + '.';
+    await installMocks(page, {
+      events: [
+        pastEvent('evt-1', 'Sentences', hoursAgo(1), 'First one ends here.Second runs on. Third one fits.' + filler),
+        pastEvent('evt-2', 'One long sentence', hoursAgo(2), 'word '.repeat(100)),
+        pastEvent('evt-3', '<img src=x onerror=alert(1)>', hoursAgo(3), '<b>bold</b>'),
+      ],
+    });
+    await page.goto('/');
+    const summaries = page.locator('.session__summary');
+    await expect(summaries.nth(0)).toHaveText('First one ends here.Second runs on. Third one fits.');
+    await expect(summaries.nth(1)).toHaveText(/word…$/);
+    await expect(summaries.nth(2)).toHaveText('<b>bold</b>');
+    await expect(page.locator('#sessions-list img')).toHaveCount(0);
   });
 
   test('"Load more" fetches the next page and then disappears', async ({ page }) => {
+    await installMocks(page, { events: homeEvents, pageSize: 3 });
     await page.goto('/');
-    const loadMore = page.locator('#events-load-more');
-    await expect(loadMore).toBeVisible();
+    const loadMore = page.getByRole('button', { name: 'Load more' });
+    await expect(titles(page)).toHaveCount(3);
 
     await loadMore.click();
 
-    await expect(page.locator('#events-load-more')).toHaveCount(0);
-    // The previously-hidden past event is now rendered.
-    await expect(page.locator('#events-past')).toContainText('Past Summit');
+    await expect(titles(page)).toHaveCount(6);
+    await expect(page.locator('#sessions-list')).toContainText('Past Summit');
+    await expect(loadMore).toBeHidden();
+  });
+
+  test('a failed request says so instead of claiming an empty calendar', async ({ page }) => {
+    await installMocks(page, { events: homeEvents });
+    await page.route('https://api.test.local/events', (route) => route.fulfill({ status: 500, json: {} }));
+    await page.goto('/');
+    await expect(page.locator('#sessions-note')).toContainText('didn’t load');
+  });
+});
+
+test.describe('Home / section links', () => {
+  test.beforeEach(async ({ page }) => {
+    await installMocks(page, {
+      pageSize: 10,
+      events: [1, 2, 3, 4, 5, 6].map((n) => pastEvent('evt-' + n, 'Session ' + n, hoursAgo(n * 24))),
+      byId: { [scheduledEvent.eventId]: { ...scheduledEvent, scheduledStart: hoursFromNow(48) } },
+    });
+  });
+
+  test('nav links scroll within the page, repeatedly, without reloading it', async ({ page }) => {
+    await page.goto('/');
+    await expect(titles(page)).toHaveCount(6);
+    await page.evaluate(() => { document.querySelector('.landing').dataset.kept = 'yes'; });
+    const nav = page.getByRole('navigation');
+
+    await nav.getByRole('link', { name: 'Sessions' }).click();
+    await expect.poll(() => topOf(page, '#sessions')).toBe(0);
+
+    // Same link again after scrolling away: the hash doesn't change.
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await nav.getByRole('link', { name: 'Sessions' }).click();
+    await expect.poll(() => topOf(page, '#sessions')).toBe(0);
+
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await nav.getByRole('link', { name: 'AWS Virtual Meetups' }).click();
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+    await expect(page.locator('.landing')).toHaveAttribute('data-kept', 'yes');
+  });
+
+  test('a section address opened directly lands on the section after the list loads', async ({ page }) => {
+    await page.goto('/#/host');
+    await expect(titles(page)).toHaveCount(6);
+    await expect(page.locator('#host')).toBeInViewport();
+  });
+
+  test('section links work from another page, and opening a session starts at its top', async ({ page }) => {
+    await page.goto('/#/events/' + scheduledEvent.eventId);
+    await page.getByRole('navigation').getByRole('link', { name: 'Sessions' }).click();
+    await expect(titles(page)).toHaveCount(6);
+    await expect.poll(() => topOf(page, '#sessions')).toBe(0);
+
+    await titles(page).last().getByRole('link').click();
+    await expect(page.locator('.landing')).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
   });
 });
