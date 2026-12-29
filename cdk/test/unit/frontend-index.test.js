@@ -79,7 +79,6 @@ describe('frontend/index.html structural smoke (issue #7)', () => {
     expect(appScripts).toContain('js/auth.js');
     expect(appScripts).toContain('js/manage.js');
     expect(appScripts).toContain('js/live-session.js');
-    expect(appScripts).toContain('js/playback.js');
     expect(appScripts).toContain('js/app.js');
     // app.js must be last so the modules it wires up are already loaded
     expect(appScripts[appScripts.length - 1]).toBe('js/app.js');

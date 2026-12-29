@@ -92,7 +92,7 @@ const App = (() => {
    * @returns {string}
    */
   function getCurrentPath() {
-    const hash = window.location.hash.slice(1) || '/';
+    const hash = window.location.hash.slice(1).split('?')[0] || '/';
     return hash.startsWith('/') ? hash : '/' + hash;
   }
 
@@ -760,11 +760,57 @@ const App = (() => {
     return renderRecording(`
       <div class="player">
         <video id="recording-player" class="player__video" controls crossorigin="anonymous" playsinline></video>
-        <div id="caption-selector-wrap" class="player__captions" style="display: none;">
-          <label for="caption-language-select">Captions</label>
-          <select id="caption-language-select" class="room__select"><option value="">Off</option><option value="original">Original</option>${languages}</select>
+        <div class="player__tools">
+          <div id="caption-selector-wrap" class="player__captions" style="display: none;">
+            <label for="caption-language-select">Captions</label>
+            <select id="caption-language-select" class="room__select"><option value="">Off</option><option value="original">Original</option>${languages}</select>
+          </div>
+          <button class="btn btn--sm" data-action="save-screenshot">Save screenshot</button>
+          <button class="btn btn--sm" data-action="copy-moment-link">Copy link to this moment</button>
         </div>
+      </div>
+      <div id="transcript" class="transcript" hidden>
+        <h3 id="transcript-title">Transcript</h3>
+        <ol id="transcript-lines" class="transcript__lines" tabindex="0" aria-labelledby="transcript-title"></ol>
       </div>`);
+  }
+
+  /**
+   * The moment an event link points to, in seconds: #/events/<id>?t=90
+   */
+  function linkedMoment() {
+    const seconds = parseInt(new URLSearchParams(window.location.hash.split('?')[1]).get('t'), 10);
+    return seconds > 0 ? seconds : 0;
+  }
+
+  /** Seconds as 1:05 or 1:02:05. */
+  function clockTime(seconds) {
+    const s = Math.floor(seconds);
+    const two = (n) => String(n).padStart(2, '0');
+    const h = Math.floor(s / 3600);
+    const m = Math.floor(s / 60) % 60;
+    return h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
+  }
+
+  /**
+   * Save the frame on screen as a PNG.
+   */
+  function saveScreenshot() {
+    const video = document.getElementById('recording-player');
+    if (!video || !video.videoWidth || video.readyState < 2) return;
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext('2d').drawImage(video, 0, 0);
+    const name = `screenshot-${clockTime(video.currentTime).replace(/:/g, '-')}.png`;
+    canvas.toBlob((blob) => {
+      if (!blob) return;
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = name;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    }, 'image/png');
   }
 
   function startPlayer(playbackUrl, eventId) {
@@ -775,6 +821,12 @@ const App = (() => {
       hls.attachMedia(video);
     } else if (video) {
       video.src = playbackUrl;
+    }
+    if (video) {
+      const start = linkedMoment();
+      video.addEventListener('loadedmetadata', () => {
+        if (start > 0 && start < video.duration) video.currentTime = start;
+      }, { once: true });
     }
     initCaptionSelector(video, eventId);
   }
@@ -859,49 +911,83 @@ const App = (() => {
   ];
 
   /**
-   * Wire up the caption selector for the ended-event recording player.
-   * Probes the captions endpoint once to decide visibility (404 or fetch
-   * error keeps it hidden); on selection swaps a single <track> element.
-   * All failures are non-fatal — playback works without captions.
+   * Load a recording's captions, and list them as a transcript. The track
+   * loads hidden, so the transcript is there with captions off. If a language
+   * doesn't load, the one before it stays.
    */
   function initCaptionSelector(video, eventId) {
-    var wrap = document.getElementById('caption-selector-wrap');
-    var select = document.getElementById('caption-language-select');
+    const wrap = document.getElementById('caption-selector-wrap');
+    const select = document.getElementById('caption-language-select');
     if (!video || !wrap || !select) return;
 
-    var apiBase = window.API_BASE_URL || '/api';
-    var captionsBase = apiBase + '/events/' + encodeURIComponent(eventId) + '/captions/';
+    const captionsBase = `${window.API_BASE_URL || '/api'}/events/${encodeURIComponent(eventId)}/captions/`;
+    let current = null;
+    let currentLang = '';
+    let choice = ''; // the menu's last choice that worked
 
-    // One-time probe — only show the selector when captions were recorded
-    try {
-      fetch(captionsBase + 'original')
-        .then(function(res) {
-          if (res.ok) wrap.style.display = 'block';
-        })
-        .catch(function() { /* non-fatal — selector stays hidden */ });
-    } catch (probeErr) { /* non-fatal */ }
+    function load(lang) {
+      const el = document.createElement('track');
+      el.kind = 'subtitles';
+      if (lang !== 'original') el.srclang = lang;
+      el.label = select.querySelector(`option[value="${lang}"]`).textContent;
+      el.src = captionsBase + encodeURIComponent(lang);
+      el.addEventListener('load', () => {
+        // Another choice was made while this one was loading.
+        if (select.value && select.value !== lang) { el.remove(); return; }
+        if (current) current.remove();
+        current = el;
+        currentLang = lang;
+        wrap.style.display = '';
+        showCaptions();
+        renderTranscript(el.track, video);
+      });
+      el.addEventListener('error', () => {
+        el.remove();
+        if (select.value === lang) select.value = choice;
+      });
+      video.appendChild(el);
+      el.track.mode = 'hidden';
+    }
 
-    select.addEventListener('change', function() {
-      try {
-        // Remove any previously attached track
-        var priorTracks = video.querySelectorAll('track');
-        for (var ti = 0; ti < priorTracks.length; ti++) {
-          priorTracks[ti].remove();
-        }
+    function showCaptions() {
+      choice = select.value;
+      current.track.mode = choice ? 'showing' : 'hidden';
+    }
 
-        var lang = select.value;
-        if (!lang) return; // "Off"
+    select.addEventListener('change', () => {
+      if (select.value && select.value !== currentLang) load(select.value);
+      else showCaptions();
+    });
+    load('original');
+  }
 
-        var opt = select.options[select.selectedIndex];
-        var track = document.createElement('track');
-        track.kind = 'subtitles';
-        track.srclang = lang;
-        track.label = (opt && opt.textContent) || lang;
-        track.src = captionsBase + encodeURIComponent(lang);
-        track.default = true;
-        video.appendChild(track);
-        track.track.mode = 'showing';
-      } catch (trackErr) { /* non-fatal — captions are best-effort */ }
+  /**
+   * List a caption track's lines under the player. Each one jumps to its moment.
+   */
+  function renderTranscript(track, video) {
+    const panel = document.getElementById('transcript');
+    const list = document.getElementById('transcript-lines');
+    const cues = Array.from(track.cues || []);
+    if (!panel || !cues.length) return;
+
+    list.innerHTML = cues.map((cue) => `
+      <li><button class="transcript__line" data-action="seek-recording" data-time="${cue.startTime}">
+        <span class="transcript__time">${clockTime(cue.startTime)}</span>
+        <span>${escapeHtml(cue.text)}</span>
+      </button></li>`).join('');
+    panel.hidden = false;
+
+    track.addEventListener('cuechange', () => {
+      const line = list.children[cues.indexOf(track.activeCues[0])];
+      const last = list.querySelector('[aria-current]');
+      if (!line) return;
+      if (last) last.removeAttribute('aria-current');
+      line.firstElementChild.setAttribute('aria-current', 'true');
+      // Follow along inside the list, without moving the page.
+      if (!video.paused) {
+        const above = Math.min(list.clientHeight / 3, list.clientHeight - line.offsetHeight);
+        list.scrollTop = line.offsetTop - Math.max(0, above);
+      }
     });
   }
 
@@ -1465,6 +1551,17 @@ const App = (() => {
     'copy-share-link': function(el) {
       navigator.clipboard.writeText(el.dataset.shareUrl);
       el.textContent = 'Copied!';
+    },
+    'save-screenshot': saveScreenshot,
+    'copy-moment-link': function(el) {
+      const seconds = Math.floor(document.getElementById('recording-player').currentTime);
+      navigator.clipboard.writeText(`${window.location.origin}/#${getCurrentPath()}?t=${seconds}`);
+      el.textContent = `Copied link to ${clockTime(seconds)}`;
+    },
+    'seek-recording': function(el) {
+      const video = document.getElementById('recording-player');
+      video.currentTime = Number(el.dataset.time);
+      video.play().catch(function() { /* the viewer can press play */ });
     },
   };
 

@@ -785,8 +785,69 @@ video:focus-visible {
   background: var(--room-stage);
 }
 
-.player__captions {
+.player__tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
   padding-top: 14px;
+}
+
+.player__tools .btn {
+  background: var(--room-control);
+  color: #FFFFFF;
+}
+
+.player__captions {
+  margin-right: auto;
+}
+
+.transcript {
+  max-width: 1080px;
+  margin-top: 32px;
+}
+
+.transcript h3 {
+  margin-bottom: 12px;
+}
+
+.transcript__lines {
+  position: relative; /* line positions are measured from here */
+  max-height: 360px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  list-style: none;
+}
+
+.transcript__line {
+  display: flex;
+  gap: 20px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.transcript__line:hover,
+.transcript__line[aria-current] {
+  background: var(--page);
+}
+
+.transcript__line[aria-current] {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.transcript__time {
+  flex: 0 0 3.6em;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
 }
 
 .player__captions label {
