@@ -333,7 +333,7 @@ function renderEventStarted(data) {
 }
 
 function renderRecap(data) {
-  const { eventTitle, playbackUrl, duration, startedAt, endedAt, durationMinutes } = data;
+  const { eventTitle, eventUrl, duration, startedAt, endedAt, durationMinutes } = data;
 
   // Compute actual duration from startedAt and endedAt if available
   let actualDurationSeconds = duration;
@@ -363,17 +363,11 @@ function renderRecap(data) {
     <p style="color: #555555;">The recording for <strong>${escapeHtml(eventTitle)}</strong> is now available!</p>
     <table style="width: 100%; margin: 20px 0;">${durationRows}
     </table>
-    <p style="color: #555555;">The recording includes:</p>
-    <ul style="color: #555555;">
-      <li>Synchronized captions for accessibility</li>
-      <li>Full searchable transcript</li>
-      <li>Download option to save the recording</li>
-      <li>Screenshot capture of any moment</li>
-    </ul>
-    <p><a href="${escapeHtml(playbackUrl)}" style="display: inline-block; padding: 12px 24px; background-color: ${BRAND_COLOR}; color: #ffffff; text-decoration: none; border-radius: 4px;">Watch Recording</a></p>
+    <p style="color: #555555;">You can watch it any time on the event page.</p>
+    <p><a href="${escapeHtml(eventUrl)}" style="display: inline-block; padding: 12px 24px; background-color: ${BRAND_COLOR}; color: #ffffff; text-decoration: none; border-radius: 4px;">Watch Recording</a></p>
   `);
 
-  const text = `Event Recap Available\n\nThe recording for ${eventTitle} is now available!${durationTextLines}\n\nThe recording includes:\n- Synchronized captions for accessibility\n- Full searchable transcript\n- Download option to save the recording\n- Screenshot capture of any moment\n\nWatch Recording: ${playbackUrl}${textFooter()}`;
+  const text = `Event Recap Available\n\nThe recording for ${eventTitle} is now available!${durationTextLines}\n\nYou can watch it any time on the event page.\n\nWatch Recording: ${eventUrl}${textFooter()}`;
 
   return { subject, html, text };
 }

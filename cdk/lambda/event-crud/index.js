@@ -200,7 +200,6 @@ async function createEvent(event) {
     eventTitle: title,
     eventDescription: description,
     scheduledStart,
-    eventUrl: `/events/${eventId}`,
   };
 
   // Include duration fields in email payload when present

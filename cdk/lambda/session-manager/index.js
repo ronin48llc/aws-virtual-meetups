@@ -17,7 +17,7 @@ const { S3Client, PutObjectCommand } = require('@aws-sdk/client-s3');
 const { EVENT_STATUS, SK } = require('../shared/constants');
 const { buildEventPK } = require('../shared/dynamo-utils');
 const { success, badRequest, unauthorized, notFound, forbidden, serverError } = require('../shared/response');
-const { createAutoStopSchedule, createWarningSchedules, deleteAutoStopSchedule, deleteWarningSchedules } = require('../shared/scheduler-utils');
+const { createAutoStopSchedule, createRecapSchedule, createWarningSchedules, deleteAutoStopSchedule, deleteWarningSchedules } = require('../shared/scheduler-utils');
 const { parseBody } = require('../shared/validation');
 const { storeEngagementSummary } = require('../shared/engagement-metrics');
 
@@ -457,8 +457,8 @@ async function goLiveEvent(event, eventId) {
 }
 
 /**
- * End a session: stop and publish the recording, mark the event ended, tell
- * everyone, close the stage, clear its schedules and store the summary. Used
+ * End a session: stop and publish the recording, schedule the recap email,
+ * mark the event ended, tell everyone, close the stage, clear its schedules and store the summary. Used
  * by both the End session button and the automatic ending, so an event ends
  * the same way whichever comes first. Trouble with the recording, stage,
  * schedules or summary is logged and doesn't keep the event from ending.
@@ -506,6 +506,10 @@ async function endSession(eventId, item) {
             ExpressionAttributeValues: { ':url': hlsPlaybackUrl },
           }));
           console.info('HLS playback URL set', { eventId, hlsPlaybackUrl });
+
+          if (EMAIL_LAMBDA_ARN && SCHEDULER_ROLE_ARN) {
+            await createRecapSchedule(eventId, EMAIL_LAMBDA_ARN, SCHEDULER_ROLE_ARN);
+          }
 
           // Write recordings/{eventId}/metadata.json — this is the object
           // the PublicationStack EventBridge rule triggers on (suffix

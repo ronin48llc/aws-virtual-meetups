@@ -28,6 +28,8 @@ jest.mock('@aws-sdk/lib-dynamodb', () => ({
 process.env.TABLE_NAME = 'VirtualMeetupTable';
 process.env.SES_SENDER = 'phannah@thenetwerk.net';
 process.env.FRONTEND_URL = 'https://d2hbje3cen4qrx.cloudfront.net';
+// The recap checks that the recording is there.
+global.fetch = async () => ({ ok: true, status: 200 });
 
 const { handler } = require('../../lambda/email-sender/index');
 

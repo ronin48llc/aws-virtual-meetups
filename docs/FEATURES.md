@@ -106,7 +106,7 @@ Six email types covering the full event lifecycle:
 | Event Reminder | 1 hour before start (EventBridge Scheduler) | All sign-ups |
 | Event Started | Go Live | All sign-ups |
 | Event Cancelled | Event deleted | All sign-ups |
-| Event Recap | Recording published | All sign-ups |
+| Event Recap | 5 minutes after the session ends, if there is a recording | All sign-ups |
 
 - **Amazon SES** — Transactional email with DKIM domain verification
 - **EventBridge Scheduler** — Time-based triggers for reminders and auto-stop

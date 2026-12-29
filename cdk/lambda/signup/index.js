@@ -144,7 +144,6 @@ async function signUpForEvent(event, eventId) {
     recipientName: displayName,
     eventTitle: eventResult.Item.title,
     scheduledStart: eventResult.Item.scheduledStart,
-    eventUrl: `/events/${eventId}`,
   });
 
   return created({

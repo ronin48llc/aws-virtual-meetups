@@ -2,12 +2,12 @@
 
 const { S3Client, GetObjectCommand } = require('@aws-sdk/client-s3');
 const { SecretsManagerClient, GetSecretValueCommand } = require('@aws-sdk/client-secrets-manager');
-const { LambdaClient, InvokeCommand } = require('@aws-sdk/client-lambda');
 
 const s3Client = new S3Client({});
 const secretsClient = new SecretsManagerClient({});
-const lambdaClient = new LambdaClient({});
-const EMAIL_LAMBDA_ARN = process.env.EMAIL_LAMBDA_ARN;
+
+// What the secret holds until someone stores a real token (publication-stack.js).
+const UNSET_TOKEN = 'REPLACE_WITH_GITHUB_TOKEN';
 
 /**
  * Publisher Lambda handler
@@ -72,6 +72,10 @@ exports.handler = async (event) => {
 
     // Get GitHub token from Secrets Manager
     const githubToken = await getGitHubToken();
+    if (githubToken === UNSET_TOKEN) {
+      console.log('Publishing is off (no GitHub token set), skipping event:', eventId);
+      return { statusCode: 200, body: 'Skipped: publishing is off' };
+    }
 
     // Commit files to GitHub
     const githubOwner = process.env.GITHUB_OWNER;
@@ -99,14 +103,6 @@ exports.handler = async (event) => {
     });
 
     console.log(`Successfully published recording for event ${eventId}`);
-
-    // Async invoke email Lambda for recap notification (fire-and-forget)
-    await invokeEmailLambda({
-      type: 'recap',
-      eventId,
-      playbackUrl: hlsUrl,
-      duration: metadata.duration || 0,
-    });
 
     return { statusCode: 200, body: JSON.stringify({ message: 'Published successfully', eventId }) };
   } catch (error) {
@@ -461,29 +457,6 @@ async function commitFilesToGitHub({ token, owner, repo, files, message }) {
   return newCommitData;
 }
 
-/**
- * Asynchronously invoke the Email Lambda (fire-and-forget).
- * @param {Object} payload - The email invocation payload.
- */
-async function invokeEmailLambda(payload) {
-  if (!EMAIL_LAMBDA_ARN) {
-    return;
-  }
-  try {
-    await lambdaClient.send(new InvokeCommand({
-      FunctionName: EMAIL_LAMBDA_ARN,
-      InvocationType: 'Event',
-      Payload: JSON.stringify(payload),
-    }));
-  } catch (err) {
-    console.error('Failed to invoke email Lambda:', {
-      error: err.message,
-      type: payload.type,
-      eventId: payload.eventId,
-    });
-  }
-}
-
 // Export internals for testing
 exports._internals = {
   extractS3Details,
@@ -499,5 +472,4 @@ exports._internals = {
   readJsonFromS3,
   readTextFromS3,
   getGitHubToken,
-  invokeEmailLambda,
 };

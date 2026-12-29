@@ -123,7 +123,22 @@ async function sendEmail(recipientEmail, template, eventId) {
  * @returns {string} Full event URL.
  */
 function buildEventUrl(eventId) {
-  return `${FRONTEND_URL}/events/${eventId}`;
+  // The site is hash-routed: without the #, the page loads with no styles.
+  return `${FRONTEND_URL}/#/events/${eventId}`;
+}
+
+/**
+ * Whether an event's recording can be played. A session nobody published to
+ * has an address but no files.
+ * @param {string} [playbackUrl] - The recording's address.
+ * @returns {Promise<boolean>}
+ */
+async function recordingExists(playbackUrl) {
+  if (!playbackUrl) return false;
+  const res = await fetch(playbackUrl, { method: 'HEAD' });
+  // Fail the invocation so Lambda tries again; nothing has been sent yet.
+  if (res.status >= 500) throw new Error(`Recording check failed: ${res.status}`);
+  return res.ok;
 }
 
 /**
@@ -293,12 +308,17 @@ async function handleSingleRecipient(type, payload) {
  * @param {object} payload - Invocation payload.
  */
 async function handleBulkRecipients(type, payload) {
-  const { eventId, playbackUrl, duration } = payload;
+  const { eventId } = payload;
 
   // Query event metadata
   const eventMetadata = await getEventMetadata(eventId);
   if (!eventMetadata) {
     logger.warn('Event not found — orphaned trigger, skipping email send', { eventId, extra: { type } });
+    return;
+  }
+
+  if (type === 'recap' && !(await recordingExists(eventMetadata.hlsPlaybackUrl))) {
+    logger.warn('No recording to share, skipping recap email', { eventId });
     return;
   }
 
@@ -316,8 +336,8 @@ async function handleBulkRecipients(type, payload) {
     eventDescription: eventMetadata.description,
     scheduledStart: eventMetadata.scheduledStart,
     eventUrl,
-    playbackUrl: playbackUrl || eventMetadata.hlsPlaybackUrl,
-    duration,
+    startedAt: eventMetadata.startedAt,
+    endedAt: eventMetadata.endedAt,
   };
 
   const template = renderTemplate(type, templateData);

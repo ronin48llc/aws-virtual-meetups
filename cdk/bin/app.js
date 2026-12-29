@@ -101,12 +101,15 @@ frontendStack.addDependency(dnsStack);
 // Email Sender Lambda, SES identity, EventBridge Scheduler, DLQ
 // Requirements: 9.2, 9.4, 9.5
 // -------------------------------------------------------
+// The email stack used to import this value. CloudFormation won't remove an
+// export another stack still imports, and the frontend stack deploys first.
+frontendStack.exportValue(frontendStack.distribution.distributionDomainName);
 const emailStack = new EmailStack(app, `${prefix}-Email`, {
   env,
   description: 'Virtual Meetup Platform - Email Notifications (SES, Scheduler, Email Lambda)',
   tableName: dataStack.mainTable.tableName,
   tableArn: dataStack.mainTable.tableArn,
-  frontendUrl: `https://${frontendStack.distribution.distributionDomainName}`,
+  frontendUrl: `https://${domainName}`,
   hostedZone: dnsStack.hostedZone,
 });
 emailStack.addDependency(dataStack);
@@ -152,7 +155,6 @@ const publicationStack = new PublicationStack(app, `${prefix}-Publication`, {
   env,
   description: 'Virtual Meetup Platform - Publication (recording to GitHub Pages)',
   recordingBucket: streamingStack.recordingBucket,
-  emailSenderFunction: emailStack.emailSenderFunction,
   recordingCloudfrontDomain: streamingStack.recordingDistribution.distributionDomainName,
 });
 publicationStack.addDependency(streamingStack);
