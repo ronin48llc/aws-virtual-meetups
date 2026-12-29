@@ -765,6 +765,15 @@ test.describe('Event lifecycle — presenter / attendee / anonymous', () => {
     expect(vtts.original.text.startsWith('WEBVTT')).toBe(true);
     expect(vtts.es.status, 'es VTT: ' + vtts.es.text.slice(0, 120)).toBe(200);
     expect(vtts.es.text.startsWith('WEBVTT')).toBe(true);
+
+    // And the player itself shows them: the site's CSP once blocked the
+    // caption file while the fetches above passed.
+    await attendee.page.locator('#transcript li').first().waitFor({ timeout: 15000 });
+    await attendee.page.selectOption('#caption-language-select', 'es');
+    await attendee.page.waitForFunction(() => {
+      const [track] = document.getElementById('recording-player').textTracks;
+      return track.label === 'Spanish' && track.mode === 'showing' && track.cues.length > 0;
+    }, null, { timeout: 15000 });
   });
 
   test('presenter reviews sign-up stats and attendance', async () => {

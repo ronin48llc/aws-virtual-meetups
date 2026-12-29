@@ -10,6 +10,19 @@ const { App } = require('aws-cdk-lib');
 const { Template, Match } = require('aws-cdk-lib/assertions');
 const { FrontendStack } = require('../../lib/frontend-stack');
 
+test('CSP lets recordings and their captions load from the custom domain', () => {
+  const stack = new FrontendStack(new App(), 'TestDomainStack', {
+    env: { account: '123456789012', region: 'us-east-1' },
+    domainNames: ['meetups.example.com', 'www.meetups.example.com'],
+  });
+  const [policy] = Object.values(Template.fromStack(stack).findResources('AWS::CloudFront::ResponseHeadersPolicy'));
+  const csp = policy.Properties.ResponseHeadersPolicyConfig.SecurityHeadersConfig.ContentSecurityPolicy.ContentSecurityPolicy;
+  const mediaSrc = csp.split('; ').find((d) => d.startsWith('media-src')).split(' ');
+  // A <track> needs media-src, unlike the captions' fetch (connect-src).
+  expect(mediaSrc).toContain('https://*.meetups.example.com');
+  expect(mediaSrc.filter((s) => s === 'https:' || s === '*')).toEqual([]);
+});
+
 describe('FrontendStack — CloudFront security response headers (issue #3)', () => {
   let template;
 

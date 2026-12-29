@@ -91,7 +91,9 @@ class FrontendStack extends Stack {
       "script-src 'self' https://cdn.jsdelivr.net https://web-broadcast.live-video.net",
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: blob: https:",
-      "media-src 'self' blob: https://*.amazonaws.com https://*.live-video.net https://*.cloudfront.net",
+      // Recordings and their captions come from the custom domain's subdomains.
+      ["media-src 'self' blob:", ...cspBaseDomains.map((domain) => `https://*.${domain}`),
+        'https://*.amazonaws.com https://*.live-video.net https://*.cloudfront.net'].join(' '),
       "font-src 'self' data:",
       // transcribestreaming.<region>.amazonaws.com is already covered by
       // the broader wss://*.amazonaws.com entry — listing it explicitly

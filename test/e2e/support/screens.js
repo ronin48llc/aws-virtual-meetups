@@ -24,6 +24,15 @@ const event = (id, status, extra) => ({
   ...extra,
 });
 
+const CAPTIONS = `WEBVTT
+
+00:00:01.000 --> 00:00:05.000
+Welcome, everyone.
+
+00:01:05.000 --> 00:01:12.000
+The big change this year is how contact centers connect to the systems they already run.
+`;
+
 const metrics = { totalAttendees: 42, totalQuestions: 11, anonymousViewers: 17, durationSeconds: 5520 };
 
 const EVENTS = {
@@ -47,7 +56,7 @@ async function setUp(page, { role, events = [], routes = {} } = {}) {
   await installMocks(page, { events, pageSize: 10, byId });
   await page.route('https://media.test.local/**', (route) => route.abort());
   await page.route(`${API_BASE}/events/*/captions/original`, (route) =>
-    route.fulfill({ contentType: 'text/vtt', body: 'WEBVTT\n' }));
+    route.fulfill({ contentType: 'text/vtt', body: CAPTIONS }));
   await page.route(`${API_BASE}/events/*/signups`, (route) => route.fulfill({ json: { signups: SIGNUPS } }));
   for (const [path, response] of Object.entries(routes)) {
     await page.route(`${API_BASE}/events/*/${path}`, (route) => route.fulfill(response));
@@ -158,7 +167,7 @@ const screens = {
   'event, live': eventPage(EVENTS.live, 'member'),
   'event, ended with recording': async (page) => {
     await eventPage(EVENTS.ended)(page);
-    await page.locator('#caption-language-select').waitFor();
+    await page.locator('#transcript').getByText('Welcome, everyone.').waitFor();
   },
   'event, recording processing': eventPage(EVENTS.processing),
   'event, ended without recording': eventPage(EVENTS.noRecording),
