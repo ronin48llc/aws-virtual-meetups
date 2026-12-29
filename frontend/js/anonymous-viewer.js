@@ -26,7 +26,6 @@ const AnonymousViewer = (() => {
   let currentConfig = null;
   let currentSessionId = null;
   let currentFingerprint = null;
-  let chatRoom = null;
   let wsReconnectAttempts = 0;
   let wsReconnectTimer = null;
   // Caption lane selection: 'original' shows the presenter's own feed;
@@ -1041,206 +1040,44 @@ const AnonymousViewer = (() => {
   }
 
   /**
-   * Upgrade the anonymous session to a registered user session.
-   * Calls /events/{id}/upgrade-session with Cognito tokens and the anonymous session ID,
-   * then reconnects to the IVS stage with the new full-capability token and connects to chat.
-   * Stream playback continues without pause during the upgrade.
-   * Validates: Requirements 6.3, 6.4, 6.5
+   * Swap the watch-only page for the full live room, now that the viewer has
+   * an account. Rendering again joins them as any signed-in attendee and
+   * disconnects this guest session.
+   * Validates: Requirements 6.3, 6.4
    *
    * @param {Object} cognitoTokens - { idToken, accessToken }
    */
   async function upgradeSession(cognitoTokens) {
-    if (!cognitoTokens || !cognitoTokens.idToken) {
-      _showRegistrationError('Authentication tokens are missing. Please try again.');
-      return;
-    }
+    await _linkGuestSession(cognitoTokens.idToken);
+    App.render();
+    window.scrollTo(0, 0); // they may have scrolled down to the Register button
+  }
 
-    if (!currentEventId || !currentSessionId) {
-      _showRegistrationError('Session information is missing. Please reload the page.');
-      return;
-    }
+  /**
+   * Record which account this guest session became. The room opens without it,
+   * so a failure here doesn't hold the viewer back.
+   * @param {string} idToken
+   */
+  async function _linkGuestSession(idToken) {
+    if (!currentEventId || !currentSessionId) return;
 
     var apiBase = window.API_BASE_URL || '/api';
-
     try {
       var res = await fetch(apiBase + '/events/' + encodeURIComponent(currentEventId) + '/upgrade-session', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': 'Bearer ' + cognitoTokens.idToken,
+          'Authorization': 'Bearer ' + idToken,
         },
         body: JSON.stringify({
           anonSessionId: currentSessionId,
           fingerprint: currentFingerprint,
         }),
       });
-
-      if (!res.ok) {
-        var errData = {};
-        try { errData = await res.json(); } catch (e) { /* ignore */ }
-        throw new Error(errData.message || 'Session upgrade failed (' + res.status + ')');
-      }
-
-      var data = await res.json();
-
-      // Handle event ended during upgrade (Req 6.6)
-      if (data.registered && data.message === 'Event has ended') {
-        _showEventEnded();
-        return;
-      }
-
-      // Reconnect to IVS stage with the signed-in attendee's token
-      // The existing stage connection continues playing — we leave and rejoin with new capabilities
-      if (data.stageToken && data.stageToken.token) {
-        await _reconnectStage(data.stageToken.token);
-      }
-
-      // Connect to IVS Chat with the new chat token
-      if (data.chatToken && data.chatToken.token) {
-        await _connectChat(data.chatToken);
-      }
-
-      // Update the UI to reflect registered state
-      _onUpgradeSuccess();
-
+      if (!res.ok) console.warn('AnonymousViewer: Guest session not linked to the new account', res.status);
     } catch (err) {
-      // Retain anonymous session on failure, allow retry (Req 6.5)
-      _showRegistrationError(err.message || 'Failed to upgrade session. Please try again.');
-      // Re-show the overlay so user can retry
-      showRegistrationOverlay();
+      console.warn('AnonymousViewer: Guest session not linked to the new account', err);
     }
-  }
-
-  /**
-   * Reconnect to the IVS stage with a new token.
-   * Leaves the current stage gracefully and rejoins with the upgraded token.
-   * Stream playback continues without interruption because we only leave/rejoin
-   * after the new token is ready.
-   * @param {string} newToken - New IVS stage participant token
-   */
-  async function _reconnectStage(newToken) {
-    if (!window.IVSBroadcastClient) {
-      console.warn('AnonymousViewer: IVS SDK not available for stage reconnection');
-      return;
-    }
-
-    try {
-      var IVS = window.IVSBroadcastClient;
-
-      // Leave the existing subscribe-only stage
-      if (stage) {
-        stage.leave();
-        stage = null;
-      }
-
-      // Rejoin as a signed-in attendee, still watching only
-      var strategy = {
-        stageStreamsToPublish: function() { return []; },
-        shouldPublishParticipant: function() { return false; },
-        shouldSubscribeToParticipant: function() {
-          return IVS.SubscribeType.AUDIO_VIDEO;
-        },
-      };
-
-      stage = new IVS.Stage(newToken, strategy);
-
-      stage.on(IVS.StageEvents.STAGE_CONNECTION_STATE_CHANGED, function(state) {
-        if (state === 'connected') {
-          _setPlaceholder('');
-        } else if (state === 'disconnected') {
-          _setPlaceholder('Disconnected from stream.');
-        }
-      });
-
-      stage.on(IVS.StageEvents.STAGE_PARTICIPANT_STREAMS_ADDED, function(participant, streams) {
-        _renderRemoteStreams(participant, streams);
-      });
-
-      stage.on(IVS.StageEvents.STAGE_PARTICIPANT_STREAMS_REMOVED, function(participant, streams) {
-        _removeStreams(participant, streams);
-      });
-
-      stage.on(IVS.StageEvents.STAGE_PARTICIPANT_LEFT, function(participant) {
-        _removeParticipantMedia(participant.id);
-      });
-
-      await stage.join();
-    } catch (err) {
-      console.error('AnonymousViewer: Failed to reconnect stage after upgrade', err);
-    }
-  }
-
-  /**
-   * Connect to IVS Chat after session upgrade.
-   * @param {Object} chatTokenData - { token, sessionExpirationTime, tokenExpirationTime }
-   */
-  async function _connectChat(chatTokenData) {
-    if (!window.IVSChat) {
-      console.warn('AnonymousViewer: IVS Chat SDK not available');
-      return;
-    }
-
-    try {
-      var ChatRoom = window.IVSChat.ChatRoom;
-
-      chatRoom = new ChatRoom({
-        regionOrUrl: 'us-east-1',
-        tokenProvider: function() {
-          return Promise.resolve({
-            token: chatTokenData.token,
-            sessionExpirationTime: new Date(chatTokenData.sessionExpirationTime || Date.now() + 60 * 60 * 1000),
-            tokenExpirationTime: new Date(chatTokenData.tokenExpirationTime || Date.now() + 60 * 60 * 1000),
-          });
-        },
-      });
-
-      chatRoom.addListener('connect', function() {
-        console.log('AnonymousViewer: Chat connected after upgrade');
-      });
-
-      chatRoom.addListener('disconnect', function() {
-        console.log('AnonymousViewer: Chat disconnected');
-      });
-
-      await chatRoom.connect();
-    } catch (err) {
-      console.error('AnonymousViewer: Failed to connect to chat after upgrade', err);
-    }
-  }
-
-  /**
-   * Update the UI after a successful session upgrade.
-   * Removes the anonymous indicators and shows interaction controls.
-   */
-  function _onUpgradeSuccess() {
-    // Remove the registration indicator
-    var indicator = document.getElementById('anon-register-indicator');
-    if (indicator) indicator.innerHTML = '';
-
-    // Remove the "View Only" badge
-    var badge = document.getElementById('anon-viewer-badge');
-    if (badge) {
-      badge.textContent = 'Registered';
-      badge.classList.add('room__tag--registered');
-    }
-
-    // Remove the registration prompt if still visible
-    var prompt = document.getElementById('anon-registration-prompt');
-    if (prompt) prompt.remove();
-
-    // Show interaction controls that were previously hidden
-    var controlIds = [
-      'attendee-controls',
-      'chat-panel',
-      'chat-form',
-      'btn-hand-raise',
-      'btn-show-question-form',
-    ];
-
-    controlIds.forEach(function(id) {
-      var el = document.getElementById(id);
-      if (el) el.style.display = '';
-    });
   }
 
   /**
@@ -1253,18 +1090,15 @@ const AnonymousViewer = (() => {
   // --- Cleanup ---
 
   /**
-   * Disconnect from stage, WebSocket, chat, and clean up resources.
+   * Disconnect from stage and WebSocket, and clean up resources.
    */
   function disconnect() {
     if (stage) {
       stage.leave();
       stage = null;
     }
-    if (chatRoom) {
-      chatRoom.disconnect();
-      chatRoom = null;
-    }
     if (websocket) {
+      websocket.onclose = null; // closing on purpose: don't reconnect
       websocket.close();
       websocket = null;
     }
@@ -1282,6 +1116,9 @@ const AnonymousViewer = (() => {
       videoElement.load();
       videoElement = null;
     }
+    _closeRegistrationOverlay();
+    var prompt = document.getElementById('anon-registration-prompt');
+    if (prompt) prompt.remove();
     currentEventId = null;
     currentSessionId = null;
     currentFingerprint = null;

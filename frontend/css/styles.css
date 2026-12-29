@@ -989,8 +989,7 @@ video:focus-visible {
   margin-left: auto;
 }
 
-.room__timer--soon,
-.room__tag--registered {
+.room__timer--soon {
   background: var(--accent);
   color: var(--ink);
 }
