@@ -218,11 +218,11 @@ sequenceDiagram
     Note over IVS,S3: Composition renders HLS segments
     IVS->>S3: Upload multivariant.m3u8 + .ts segments
     Session->>S3: Write metadata.json (with playback URL)
+    Session->>Email: Schedule recap email for 5 minutes later
     S3->>EB: Object Created (metadata.json)
     EB->>Pub: Trigger Publisher Lambda
     Pub->>S3: Read recording metadata
     Pub->>GH: Create Jekyll post + commit
-    Pub->>Email: Send recap email to attendees
     Note over GH: GitHub Pages auto-builds
 ```
 
@@ -399,7 +399,7 @@ sequenceDiagram
 | `event-started` | Go live | All sign-ups |
 | `signup-confirmation` | Attendee registers | Attendee |
 | `event-cancelled` | Event deleted | All sign-ups |
-| `event-recap` | Recording published | All sign-ups |
+| `recap` | 5 minutes after the session ends, if there is a recording | All sign-ups |
 
 ## AWS Services Used
 

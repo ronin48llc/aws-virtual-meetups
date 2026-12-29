@@ -2,7 +2,8 @@
 
 /**
  * EventBridge Scheduler utilities for managing event reminder schedules.
- * Creates and deletes one-time schedules for 24-hour and 1-hour pre-event reminders.
+ * Creates and deletes one-time schedules for 24-hour and 1-hour pre-event reminders,
+ * the automatic ending with its warnings, and the recap email.
  * @module shared/scheduler-utils
  */
 
@@ -15,6 +16,8 @@ const logger = require('./logger');
 const SCHEDULER_GROUP = process.env.SCHEDULER_GROUP_NAME || 'VirtualMeetup-Reminders';
 const OFFSET_24H = 24 * 60 * 60 * 1000;
 const OFFSET_1H = 60 * 60 * 1000;
+// Long enough for IVS to finish writing the recording after a session ends.
+const RECAP_DELAY = 5 * 60 * 1000;
 
 const client = new SchedulerClient();
 
@@ -326,7 +329,48 @@ async function deleteAutoStopSchedule(eventId) {
   }
 }
 
+/**
+ * Schedule the recap email for a session that just ended. The email sender
+ * checks that the recording is there before it sends anything. The fixed name
+ * means one recap per event, even if the event is ended twice.
+ * @param {string} eventId - Event ID.
+ * @param {string} emailLambdaArn - ARN of the email sender Lambda.
+ * @param {string} roleArn - ARN of the scheduler execution role.
+ */
+async function createRecapSchedule(eventId, emailLambdaArn, roleArn) {
+  const scheduleName = `${eventId}-recap`;
+  const triggerTime = new Date(Date.now() + RECAP_DELAY);
+
+  try {
+    await client.send(new CreateScheduleCommand({
+      Name: scheduleName,
+      GroupName: SCHEDULER_GROUP,
+      ScheduleExpression: formatScheduleExpression(triggerTime),
+      ScheduleExpressionTimezone: 'UTC',
+      FlexibleTimeWindow: { Mode: 'OFF' },
+      Target: {
+        Arn: emailLambdaArn,
+        RoleArn: roleArn,
+        Input: JSON.stringify({ type: 'recap', eventId }),
+      },
+      ActionAfterCompletion: 'DELETE',
+    }));
+
+    logger.info('Created recap schedule', {
+      eventId,
+      extra: { scheduleName, triggerTime: triggerTime.toISOString() },
+    });
+  } catch (err) {
+    logger.error('Failed to create recap schedule', {
+      eventId,
+      error: err.message,
+      extra: { scheduleName },
+    });
+  }
+}
+
 module.exports = {
+  createRecapSchedule,
   createReminderSchedules,
   deleteReminderSchedules,
   createAutoStopSchedule,

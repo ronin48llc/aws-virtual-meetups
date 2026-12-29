@@ -13,7 +13,7 @@ class PublicationStack extends Stack {
   constructor(scope, id, props) {
     super(scope, id, props);
 
-    const { recordingBucket, emailSenderFunction, recordingCloudfrontDomain } = props;
+    const { recordingBucket, recordingCloudfrontDomain } = props;
 
     // Publication target repo — CDK context parameters so switching the
     // GitHub Pages destination is a `-c publishOwner=... -c publishRepo=...`
@@ -65,7 +65,6 @@ class PublicationStack extends Stack {
         // session-manager already gets the real domain piped through; this
         // closes the symmetric wire-up for the publisher.
         CLOUDFRONT_DOMAIN: recordingCloudfrontDomain || '',
-        EMAIL_LAMBDA_ARN: emailSenderFunction ? emailSenderFunction.functionArn : '',
       },
       deadLetterQueue: publicationDlq,
       retryAttempts: 2,
@@ -76,11 +75,6 @@ class PublicationStack extends Stack {
     // -------------------------------------------------------
     githubTokenSecret.grantRead(publisherFunction);
     recordingBucket.grantRead(publisherFunction);
-
-    // Grant Publisher Lambda permission to invoke Email Lambda
-    if (emailSenderFunction) {
-      emailSenderFunction.grantInvoke(publisherFunction);
-    }
 
     // -------------------------------------------------------
     // EventBridge Rule — Trigger on S3 object creation in recordings prefix

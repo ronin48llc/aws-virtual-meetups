@@ -329,7 +329,8 @@ describe('Sign-Up Lambda handler', () => {
       expect(payload.recipientName).toBe('Test User');
       expect(payload.eventTitle).toBe('Test Event');
       expect(payload.scheduledStart).toBe('2025-12-01T10:00:00Z');
-      expect(payload.eventUrl).toBe('/events/evt_abc123');
+      // The email sender builds the link: a bare path goes nowhere in an email.
+      expect(payload.eventUrl).toBeUndefined();
     });
 
     it('does not block sign-up response when email Lambda invocation fails', async () => {

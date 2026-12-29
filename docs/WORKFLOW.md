@@ -186,7 +186,7 @@ sequenceDiagram
 | Event Reminder | 1 hour before scheduled start | Event title, join link, countdown |
 | Event Started | When presenter clicks Go Live | Join link, event title |
 | Event Cancelled | When organizer deletes event | Event title, apology |
-| Event Recap | When recording is published | Recording link, duration, highlights |
+| Event Recap | 5 minutes after the session ends, if there is a recording | Event page link, duration |
 
 ## Session State Transitions
 

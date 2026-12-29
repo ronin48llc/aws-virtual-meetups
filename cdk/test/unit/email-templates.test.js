@@ -255,7 +255,7 @@ describe('Email Templates', () => {
   describe('renderTemplate - recap', () => {
     const data = {
       eventTitle: 'AWS Lambda Deep Dive',
-      playbackUrl: 'https://d2hbje3cen4qrx.cloudfront.net/events/evt_abc123?playback=true',
+      eventUrl: 'https://d2hbje3cen4qrx.cloudfront.net/#/events/evt_abc123',
       duration: 5400,
     };
 
@@ -277,40 +277,16 @@ describe('Email Templates', () => {
       expect(result.text).toContain('AWS Lambda Deep Dive');
     });
 
-    it('includes playback URL in html and text', () => {
+    it('links to the event page in html and text', () => {
       const result = renderTemplate('recap', data);
-      expect(result.html).toContain(data.playbackUrl);
-      expect(result.text).toContain(data.playbackUrl);
+      expect(result.html).toContain(data.eventUrl);
+      expect(result.text).toContain(data.eventUrl);
     });
 
     it('includes duration in html and text', () => {
       const result = renderTemplate('recap', data);
       expect(result.html).toContain('1h 30m');
       expect(result.text).toContain('1h 30m');
-    });
-
-    it('mentions captions in html and text', () => {
-      const result = renderTemplate('recap', data);
-      expect(result.html.toLowerCase()).toContain('captions');
-      expect(result.text.toLowerCase()).toContain('captions');
-    });
-
-    it('mentions transcript in html and text', () => {
-      const result = renderTemplate('recap', data);
-      expect(result.html.toLowerCase()).toContain('transcript');
-      expect(result.text.toLowerCase()).toContain('transcript');
-    });
-
-    it('mentions download in html and text', () => {
-      const result = renderTemplate('recap', data);
-      expect(result.html.toLowerCase()).toContain('download');
-      expect(result.text.toLowerCase()).toContain('download');
-    });
-
-    it('mentions screenshot in html and text', () => {
-      const result = renderTemplate('recap', data);
-      expect(result.html.toLowerCase()).toContain('screenshot');
-      expect(result.text.toLowerCase()).toContain('screenshot');
     });
 
     it('includes unsubscribe footer', () => {

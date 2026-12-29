@@ -80,7 +80,7 @@ const arbEventStartedData = fc.record({
 
 const arbRecapData = fc.record({
   eventTitle: arbEventTitle,
-  playbackUrl: arbPlaybackUrl,
+  eventUrl: arbPlaybackUrl,
   duration: arbDuration,
 });
 
@@ -210,7 +210,7 @@ describe('Email Notifications Property Tests', () => {
       );
     });
 
-    it('recap template contains eventTitle and playbackUrl in both html and text', () => {
+    it('recap template contains eventTitle and eventUrl in both html and text', () => {
       fc.assert(
         fc.property(
           arbRecapData,
@@ -219,11 +219,11 @@ describe('Email Notifications Property Tests', () => {
 
             // HTML body contains all required fields
             expect(result.html).toContain(data.eventTitle);
-            expect(result.html).toContain(data.playbackUrl);
+            expect(result.html).toContain(data.eventUrl);
 
             // Plain-text body contains all required fields
             expect(result.text).toContain(data.eventTitle);
-            expect(result.text).toContain(data.playbackUrl);
+            expect(result.text).toContain(data.eventUrl);
           }
         ),
         { numRuns: 100 }

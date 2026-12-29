@@ -7,7 +7,6 @@ process.env.GITHUB_TOKEN_SECRET_ARN = 'arn:aws:secretsmanager:us-east-1:12345678
 process.env.GITHUB_REPO = 'meetup-recordings';
 process.env.GITHUB_OWNER = 'aws-community';
 process.env.CLOUDFRONT_DOMAIN = 'd1234567890.cloudfront.net';
-process.env.EMAIL_LAMBDA_ARN = 'arn:aws:lambda:us-east-1:123456789012:function:VirtualMeetup-EmailSender';
 
 // Mock AWS SDK clients
 jest.mock('@aws-sdk/client-s3', () => {
@@ -24,15 +23,6 @@ jest.mock('@aws-sdk/client-secrets-manager', () => {
   return {
     SecretsManagerClient: jest.fn(() => ({ send: mockSend })),
     GetSecretValueCommand: jest.fn((params) => ({ input: params })),
-    __mockSend: mockSend,
-  };
-});
-
-jest.mock('@aws-sdk/client-lambda', () => {
-  const mockSend = jest.fn();
-  return {
-    LambdaClient: jest.fn(() => ({ send: mockSend })),
-    InvokeCommand: jest.fn((params) => ({ input: params })),
     __mockSend: mockSend,
   };
 });
@@ -54,7 +44,6 @@ const {
 
 const s3Module = require('@aws-sdk/client-s3');
 const secretsModule = require('@aws-sdk/client-secrets-manager');
-const lambdaModule = require('@aws-sdk/client-lambda');
 
 describe('Publisher Lambda - extractS3Details', () => {
   it('extracts bucket and key from EventBridge S3 event detail', () => {
@@ -327,7 +316,6 @@ describe('Publisher Lambda - handler integration', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     global.fetch.mockReset();
-    lambdaModule.__mockSend.mockResolvedValue({});
   });
 
   function mockS3Responses(metadata, transcript) {
@@ -597,68 +585,16 @@ describe('Publisher Lambda - handler integration', () => {
     await expect(handler(event)).rejects.toThrow('Failed to get ref');
   });
 
-  it('invokes email Lambda with recap payload on successful publication', async () => {
-    const metadata = {
-      title: 'AWS Lambda Deep Dive',
-      description: 'Learn advanced patterns',
-      scheduledStart: '2024-03-15T18:00:00Z',
-      duration: 5400,
-    };
-    const transcript = '00:00:01.000 --> 00:00:05.000 | Welcome everyone';
+  it('does nothing while no GitHub token is set', async () => {
+    mockS3Responses({ title: 'Test Event', scheduledStart: '2024-01-01T00:00:00Z' }, 'Hello world');
+    mockSecretsManager('REPLACE_WITH_GITHUB_TOKEN');
 
-    mockS3Responses(metadata, transcript);
-    mockSecretsManager('ghp_test_token_123');
-    mockGitHubApi();
+    const result = await handler({
+      detail: { bucket: { name: 'test-bucket' }, object: { key: 'recordings/evt_off/metadata.json' } },
+    });
 
-    const event = {
-      detail: {
-        bucket: { name: 'test-recordings-bucket' },
-        object: { key: 'recordings/evt_recap123/metadata.json' },
-      },
-    };
-
-    await handler(event);
-
-    // Verify email Lambda was invoked
-    expect(lambdaModule.__mockSend).toHaveBeenCalledTimes(1);
-    const invokeCall = lambdaModule.InvokeCommand.mock.calls[0][0];
-    expect(invokeCall.FunctionName).toBe(process.env.EMAIL_LAMBDA_ARN);
-    expect(invokeCall.InvocationType).toBe('Event');
-    const payload = JSON.parse(invokeCall.Payload);
-    expect(payload.type).toBe('recap');
-    expect(payload.eventId).toBe('evt_recap123');
-    expect(payload.playbackUrl).toBe('https://d1234567890.cloudfront.net/recordings/evt_recap123/media/hls/multivariant.m3u8');
-    expect(payload.duration).toBe(5400);
-  });
-
-  it('does not fail publication when email Lambda invocation fails', async () => {
-    const metadata = {
-      title: 'Test Event',
-      description: 'Test',
-      scheduledStart: '2024-01-01T00:00:00Z',
-      duration: 120,
-    };
-    const transcript = 'Hello world';
-
-    mockS3Responses(metadata, transcript);
-    mockSecretsManager('ghp_token');
-    mockGitHubApi();
-
-    // Make email Lambda invocation fail
-    lambdaModule.__mockSend.mockRejectedValue(new Error('Lambda invoke failed'));
-
-    const event = {
-      detail: {
-        bucket: { name: 'test-recordings-bucket' },
-        object: { key: 'recordings/evt_emailfail/metadata.json' },
-      },
-    };
-
-    // Publication should still succeed
-    const result = await handler(event);
-    expect(result.statusCode).toBe(200);
-    const body = JSON.parse(result.body);
-    expect(body.message).toBe('Published successfully');
+    expect(result).toEqual({ statusCode: 200, body: 'Skipped: publishing is off' });
+    expect(global.fetch).not.toHaveBeenCalled();
   });
 });
 

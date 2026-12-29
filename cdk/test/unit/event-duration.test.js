@@ -1044,7 +1044,7 @@ describe('Email Template Duration Rendering', () => {
     it('computes actual duration from startedAt and endedAt', () => {
       const result = renderTemplate('recap', {
         eventTitle: 'Completed Event',
-        playbackUrl: '/playback/evt_done',
+        eventUrl: '/playback/evt_done',
         startedAt: '2024-06-15T10:00:00.000Z',
         endedAt: '2024-06-15T11:15:00.000Z',
         durationMinutes: 60, // planned was 60 min
@@ -1062,7 +1062,7 @@ describe('Email Template Duration Rendering', () => {
     it('shows actual duration without planned when no durationMinutes', () => {
       const result = renderTemplate('recap', {
         eventTitle: 'Open Event Recap',
-        playbackUrl: '/playback/evt_open',
+        eventUrl: '/playback/evt_open',
         startedAt: '2024-06-15T10:00:00.000Z',
         endedAt: '2024-06-15T10:45:00.000Z',
       });
@@ -1076,7 +1076,7 @@ describe('Email Template Duration Rendering', () => {
     it('falls back to duration field when startedAt/endedAt not available', () => {
       const result = renderTemplate('recap', {
         eventTitle: 'Legacy Event',
-        playbackUrl: '/playback/evt_legacy',
+        eventUrl: '/playback/evt_legacy',
         duration: 3600, // 1 hour in seconds
       });
 

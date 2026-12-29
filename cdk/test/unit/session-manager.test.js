@@ -2,6 +2,7 @@
 
 // Mock AWS SDK clients
 const mockDdbSend = jest.fn();
+const mockSchedulerSend = jest.fn();
 const mockIvsRealTimeSend = jest.fn();
 const mockIvsChatSend = jest.fn();
 const mockApiGwSend = jest.fn();
@@ -44,8 +45,15 @@ jest.mock('@aws-sdk/client-apigatewaymanagementapi', () => ({
   PostToConnectionCommand: jest.fn((params) => ({ type: 'PostToConnection', params })),
 }));
 
+jest.mock('@aws-sdk/client-scheduler', () => ({
+  SchedulerClient: jest.fn(() => ({ send: mockSchedulerSend })),
+  CreateScheduleCommand: jest.fn((params) => ({ type: 'CreateSchedule', params })),
+  DeleteScheduleCommand: jest.fn((params) => ({ type: 'DeleteSchedule', params })),
+}));
+
 // Set env before requiring handler
 process.env.TABLE_NAME = 'TestTable';
+process.env.SCHEDULER_ROLE_ARN = 'arn:aws:iam::123456789:role/scheduler';
 process.env.RECORDING_BUCKET_NAME = 'test-recording-bucket';
 process.env.WEBSOCKET_ENDPOINT = 'https://ws.example.com';
 process.env.CONNECTIONS_TABLE_NAME = 'TestConnectionsTable';
@@ -104,7 +112,7 @@ const liveEvent = {
 // above (client constructors return { send: mock... }, command constructors
 // return { type, params }), which silently breaks the WebSocket broadcast and
 // DDB command shapes the handler relies on.
-const SEND_MOCKS = [mockDdbSend, mockIvsRealTimeSend, mockIvsChatSend, mockApiGwSend, mockLambdaSend, mockS3Send];
+const SEND_MOCKS = [mockSchedulerSend, mockDdbSend, mockIvsRealTimeSend, mockIvsChatSend, mockApiGwSend, mockLambdaSend, mockS3Send];
 
 describe('Session Manager Lambda handler', () => {
   beforeEach(() => {
@@ -832,6 +840,30 @@ describe('Session Manager Lambda handler', () => {
 
       expect(result.status).toBe('stopped');
       expect(updates().some((cmd) => cmd.params.UpdateExpression.includes('hlsPlaybackUrl'))).toBe(true);
+    });
+
+    const recapSchedules = () => mockSchedulerSend.mock.calls.map((c) => c[0].params).filter((s) => s.Name === 'evt_abc-recap');
+
+    it('schedules one recap email for a few minutes after the recording stops', async () => {
+      mockEvent(liveEvent, recorded);
+
+      await handler({ action: 'auto-stop', eventId: 'evt_abc' });
+
+      expect(recapSchedules()).toHaveLength(1);
+      const [recap] = recapSchedules();
+      expect(recap.Target.Arn).toBe(process.env.EMAIL_LAMBDA_ARN);
+      expect(JSON.parse(recap.Target.Input)).toEqual({ type: 'recap', eventId: 'evt_abc' });
+      const minutes = (new Date(recap.ScheduleExpression.slice(3, -1) + 'Z') - Date.now()) / 60000;
+      expect(minutes).toBeGreaterThan(4.9);
+      expect(minutes).toBeLessThanOrEqual(5);
+    });
+
+    it('schedules no recap when the recording failed', async () => {
+      mockEvent(liveEvent, { ...recorded, state: 'FAILED' });
+
+      await handler({ action: 'auto-stop', eventId: 'evt_abc' });
+
+      expect(recapSchedules()).toHaveLength(0);
     });
 
     it('still ends the event when the video service is unavailable', async () => {

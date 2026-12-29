@@ -107,15 +107,44 @@ describe('Email Sender Lambda Handler', () => {
       expect(mockSesSend).toHaveBeenCalledTimes(1);
     });
 
-    it('handles recap type as bulk', async () => {
-      mockDocSend
-        .mockResolvedValueOnce({ Item: { title: 'Test Event', description: 'Desc', scheduledStart: '2024-03-15T18:00:00Z', hlsPlaybackUrl: 'https://example.com/playback' } })
-        .mockResolvedValueOnce({ Items: [{ userId: 'u1', displayName: 'User 1', email: 'u1@example.com', registeredAt: '2024-01-01T00:00:00Z' }] });
+    describe('recap', () => {
+      const RECORDING = 'https://recordings.example.com/abc/multivariant.m3u8';
+      const event = {
+        title: 'Test Event', startedAt: '2024-03-15T18:00:00Z', endedAt: '2024-03-15T19:15:00Z', hlsPlaybackUrl: RECORDING,
+      };
+      const attendees = { Items: [{ userId: 'u1', displayName: 'User 1', email: 'u1@example.com' }] };
+      const send = (item, status) => {
+        global.fetch = jest.fn().mockResolvedValue({ ok: status === 200, status });
+        mockDocSend.mockResolvedValueOnce({ Item: item }).mockResolvedValueOnce(attendees);
+        return handler({ type: 'recap', eventId: 'evt_123' });
+      };
 
-      const payload = { type: 'recap', eventId: 'evt_123', playbackUrl: 'https://example.com/playback', duration: 3600 };
-      const result = await handler(payload);
-      expect(result.statusCode).toBe(200);
-      expect(mockSesSend).toHaveBeenCalledTimes(1);
+      afterEach(() => { mockDocSend.mockReset(); });
+
+      it('links to the event page and gives the actual length', async () => {
+        await send(event, 200);
+
+        expect(global.fetch).toHaveBeenCalledWith(RECORDING, { method: 'HEAD' });
+        expect(mockSesSend).toHaveBeenCalledTimes(1);
+        const { SendEmailCommand } = require('@aws-sdk/client-ses');
+        const { Html, Text } = SendEmailCommand.mock.calls[0][0].Message.Body;
+        for (const body of [Html.Data, Text.Data]) {
+          expect(body).toContain('/#/events/evt_123');
+          expect(body).toContain('1h 15m');
+          expect(body).not.toContain('.m3u8');
+        }
+      });
+
+      it('sends nothing when nothing was recorded', async () => {
+        await send(event, 403);
+        await send({ ...event, hlsPlaybackUrl: undefined }, 200);
+        expect(mockSesSend).not.toHaveBeenCalled();
+      });
+
+      it('fails, so Lambda tries again, when the recording cannot be checked', async () => {
+        await expect(send(event, 503)).rejects.toThrow('503');
+        expect(mockSesSend).not.toHaveBeenCalled();
+      });
     });
 
     it('returns 400 for missing type field', async () => {
@@ -454,7 +483,7 @@ describe('Email Sender Lambda Handler', () => {
 
       const { SendEmailCommand } = require('@aws-sdk/client-ses');
       const callArgs = SendEmailCommand.mock.calls[0][0];
-      expect(callArgs.Message.Body.Html.Data).toContain('https://d2hbje3cen4qrx.cloudfront.net/events/evt_abc');
+      expect(callArgs.Message.Body.Html.Data).toContain('https://d2hbje3cen4qrx.cloudfront.net/#/events/evt_abc');
     });
 
     it('uses eventUrl from payload when provided', async () => {
