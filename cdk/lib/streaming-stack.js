@@ -234,7 +234,7 @@ class StreamingStack extends Stack {
 
     const chatReviewFunction = new lambda.Function(this, 'ChatReviewFunction', {
       functionName: withEnv(this, 'VirtualMeetup-ChatReview'),
-      runtime: lambda.Runtime.NODEJS_20_X,
+      runtime: lambda.Runtime.NODEJS_24_X,
       handler: 'index.handler',
       code: lambda.Code.fromAsset(path.join(__dirname, '../lambda/chat-review/')),
       timeout: Duration.seconds(5),

@@ -24,7 +24,7 @@ const { buildEventPK, buildHandSK, buildQuestionSK, chunk } = require('../shared
 const { KEY_PREFIX, SK, SESSION_ROLE, QUESTION_STATUS, MAX_DISPLAY_NAME_LENGTH, MAX_QUESTION_TEXT_LENGTH, MAX_ANSWER_TEXT_LENGTH, MAX_CAPTION_TEXT_LENGTH, MAX_MESSAGE_TEXT_LENGTH, CHAT_RESTRICTION_PREFIX } = require('../shared/constants');
 const { recordStageToken, revokeStageTokens } = require('../shared/stage-tokens');
 
-// @aws-sdk/client-translate ships with the nodejs20 Lambda runtime (functions
+// @aws-sdk/client-translate ships with the nodejs24 Lambda runtime (functions
 // deploy via Code.fromAsset, unbundled) but is not a local devDependency.
 // Guard the require so unit tests that don't mock it still load this module;
 // when unavailable, translation lanes fall back to the original text.

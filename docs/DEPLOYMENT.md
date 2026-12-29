@@ -3,7 +3,7 @@
 ## Prerequisites
 
 - **AWS Account** with administrator access
-- **Node.js** 20.x or later
+- **Node.js** 22.x or later (the Lambda functions run on 24.x)
 - **AWS CDK CLI** v2 (`npm install -g aws-cdk`)
 - **AWS CLI** v2 configured with credentials
 - **Domain** registered in Route53 (`awsvirtualmeetups.com`)

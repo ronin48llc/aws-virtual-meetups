@@ -17,9 +17,9 @@ describe('EmailStack', () => {
   });
 
   describe('Email Sender Lambda Function', () => {
-    test('creates Lambda function with Node.js 20.x runtime', () => {
+    test('creates Lambda function with Node.js 24.x runtime', () => {
       template.hasResourceProperties('AWS::Lambda::Function', {
-        Runtime: 'nodejs20.x',
+        Runtime: 'nodejs24.x',
       });
     });
 

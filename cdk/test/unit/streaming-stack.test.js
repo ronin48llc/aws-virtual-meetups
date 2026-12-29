@@ -99,10 +99,10 @@ describe('StreamingStack — chat-review Lambda wiring (#101)', () => {
     template = Template.fromStack(stack);
   });
 
-  test('creates ChatReviewFunction with NODEJS_20_X runtime', () => {
+  test('creates ChatReviewFunction with NODEJS_24_X runtime', () => {
     template.hasResourceProperties('AWS::Lambda::Function', {
       FunctionName: 'VirtualMeetup-ChatReview-dev',
-      Runtime: 'nodejs20.x',
+      Runtime: 'nodejs24.x',
       Handler: 'index.handler',
     });
   });

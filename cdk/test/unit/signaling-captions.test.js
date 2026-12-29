@@ -44,7 +44,7 @@ jest.mock('@aws-sdk/client-ivschat', () => ({
   DisconnectUserCommand: jest.fn((params) => ({ type: 'DisconnectUser', params })),
 }));
 
-// Mock Amazon Translate. The real package ships with the nodejs20 Lambda
+// Mock Amazon Translate. The real package ships with the nodejs24 Lambda
 // runtime but is not a local devDependency — hence { virtual: true }.
 const mockTranslateSend = jest.fn();
 jest.mock('@aws-sdk/client-translate', () => ({

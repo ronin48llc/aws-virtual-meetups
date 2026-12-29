@@ -39,7 +39,7 @@ function synthApiStackTemplate() {
     partitionKey: { name: 'connectionId', type: dynamodb.AttributeType.STRING },
   });
   const emailSenderFunction = new lambda.Function(scaffold, 'TestEmailFn', {
-    runtime: lambda.Runtime.NODEJS_20_X,
+    runtime: lambda.Runtime.NODEJS_24_X,
     handler: 'index.handler',
     code: lambda.Code.fromInline('exports.handler = async () => ({});'),
   });

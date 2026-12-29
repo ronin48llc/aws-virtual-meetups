@@ -31,7 +31,7 @@ jest.mock('@aws-sdk/client-s3', () => ({
 }));
 
 // Mock Translate client for on-demand segment translation. Virtual: the
-// package ships with the nodejs20 Lambda runtime and is not installed
+// package ships with the nodejs24 Lambda runtime and is not installed
 // locally (the handler lazy-requires it).
 const mockTranslateSend = jest.fn();
 jest.mock('@aws-sdk/client-translate', () => ({
